@@ -67,8 +67,8 @@ uni_dates = unique(data(:,1));
 zbins = [0:5:1100]; %5m bins
 
 % Now bin and create profiles
-% [out mn_lats mn_lons] = EVIEW_2_MATLAB( dates, depths, acoustic_data, lats, lons, bins)
-[int_data, mn_lat, mn_lon] = eview_2_matlab(data(:,1), data(:,4), data(:,5),data(:,2),data(:,3), zbins);
+% [out mn_lats mn_lons] = EVIEW_2_MATLAB( dates, depths, acoustic_data_abc, lats, lons, bins, Mean_Sv)
+[int_data, mn_lat, mn_lon, sv_int_data] = eview_2_matlab(data(:,1), data(:,4), data(:,5),data(:,2),data(:,3), zbins, data(:,6));
 
 %% Generate a time, profile, lat lon start and end matrix for the glider data
  
@@ -91,21 +91,42 @@ glider_datenum1 = epoch2datenum(subset(:,1)) ; %extract dates and convert to dat
  % acoustic data
  
  [near_idx,near_dist] = nearestpoint(uni_dates, glider_datenum1);
- 
 
  Uniq_prfiles = unique(subset(near_idx,2));
+
+% preallocate 
+n_profiles = length(Uniq_prfiles);
+n_depth_bins = size(int_data, 1);  % Same as length(zbins)-1
+prfl_abc = NaN(n_depth_bins, n_profiles);       % Preallocate with NaNs 
+num_pings_profil = NaN(1, n_profiles);        % Integer counts
+avg_profile_num  = NaN(1, n_profiles);
+avg_time         = NaN(1, n_profiles);
+avg_lat          = NaN(1, n_profiles);
+avg_lon          = NaN(1, n_profiles);
+
+prfl_sv = NaN(n_depth_bins, n_profiles);
+val_to_omit = -999; % empty data for Sv
+is_not_999 = (sv_int_data ~=-999);
+is_not_nan = ~isnan(sv_int_data);
+valid_sv = is_not_nan & is_not_999; % index of Sv without Nan and -999
+z_sv_int_data = sv_int_data;
+sv_int_data(sv_int_data == -999) = NaN;
+
  
  for ii = 1:length(Uniq_prfiles)
      aa = find(subset(near_idx,2)==Uniq_prfiles(ii) );
      avg_abc = mean(int_data(:,aa),2,'omitnan');          
-     prfl_abc(:,ii) = avg_abc;            
+     prfl_abc(:,ii) = avg_abc;      
      num_pings_profil(ii) = length(aa);
      avg_profile_num(ii) = Uniq_prfiles(ii);
      avg_time(ii) = mean(uni_dates(aa),'omitnan');
      avg_lat(ii) = mean(mn_lat(aa));
      avg_lon(ii) = mean(mn_lon(aa));
+     avg_sv = mean(sv_int_data(:,aa),2,'omitnan');
+     prfl_sv(:,ii) = avg_sv;
  end
  
+
  %Now remove half profiles and other 'bad data'
  %
  qc = mod(avg_profile_num,1);
@@ -129,7 +150,7 @@ c.Label.String = ' Log ABC';
 xlabel('Profile number')
 ylabel('Depth')
 title('Log acoustics')
-ylim([-26 -8])
+%ylim([-26 -8])
 
 figure(3)
 plot(avg_profile_num,num_pings_profil,'.')
