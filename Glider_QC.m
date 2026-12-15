@@ -37,7 +37,7 @@ maxABC = data(idx,:); % grab the index from the data
 
 dat = datetime(maxABC(:,1),'ConvertFrom','datenum'); % make the date readable
 
-maxABC = array2table(maxABC,"VariableNames",{'datenum','Lat','Lon','Depth','ABC'}); % convert the data to a table
+maxABC = array2table(maxABC,"VariableNames",{'datenum','Lat','Lon','Depth','ABC','Sv'}); % convert the data to a table
 maxABC.date = dat; % add the date to the table
 maxABC = sortrows(maxABC,"date","ascend"); % sort rows by date
 
@@ -63,7 +63,7 @@ dep300 = data(mdep,:); % create subdata of greater than 300m
 maxABC300 = dep300(idx2,:); % grab the index from the data
 
 dot = datetime(maxABC300(:,1),'ConvertFrom','datenum'); 
-maxABC300 = array2table(maxABC300,"VariableNames",{'datenum','Lat','Lon','Depth','ABC'}); % convert the data to a table
+maxABC300 = array2table(maxABC300,"VariableNames",{'datenum','Lat','Lon','Depth','ABC', 'Sv'}); % convert the data to a table
 maxABC300.date = dot; % add the date to the table
 maxABC300 = sortrows(maxABC300,"date","ascend"); % sort rows by date
 
