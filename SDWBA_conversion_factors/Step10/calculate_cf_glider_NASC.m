@@ -1,4 +1,9 @@
-function [CFS] = calculate_cf_glider_NASC(LF_fname)
+function [CFS] = calculate_cf_glider_NASC(LF_fname, units)
+% units - 'ABC' (default) or 'NASC'. The conversion factor must match the
+%         acoustic quantity it multiplies:
+%           ABC  (sa, m^2 m^-2):    CF in g m^-2 per (m^2 m^-2)
+%           NASC (sA, m^2 nmi^-2):  CF in g m^-2 per (m^2 nmi^-2)
+%         CF_NASC = CF_ABC / (4*pi*1852^2), about 4.3e7 times smaller.
 % 
 % [CFS_ALL] = CALCULATE_UFF_SDWBA_TABLE_2_ASAM09(LF_fname, COEFFS)
 % This function calculates the Conversion factors for the the SDWBA model
@@ -12,6 +17,10 @@ function [CFS] = calculate_cf_glider_NASC(LF_fname)
 % AMC Mar 09, 2023 Updated for all glider frequencies 
 
 
+
+if nargin < 2 || isempty(units)
+    units = 'ABC';
+end
 
 lf = load(LF_fname)' ;% krill length-frequencies by cluster
 load TS_krill_length_values_alt_fin.mat % TS for [38 120 200 67 70 74 82 91 99 108 120 125]
@@ -72,24 +81,25 @@ end
 MEAN_TS = T_TS([1 4 5 6 7 8 9 10 11 12],:);
 CF_SDWBA_MEAN = [];
 %%
-% for NASC
-for cluster = 1:1:3,
-    for i = 1:size(freq,2),
-        SDWBA_MEAN(cluster,i) = sum(lf(cluster+1,:).*wN(i,:))/sum(lf(cluster+1,:).*(4*pi*10.^(MEAN_TS(i,:)/10)));
+% Weight per backscattering cross-section, by cluster and frequency.
+% wN is in mg, so /1e3 gives g.
+for cluster = 1:1:3
+    for i = 1:size(freq,2)
+        CF_SDWBA_MEAN(cluster,i) = sum(lf(cluster+1,:).*wN(i,:))/sum(lf(cluster+1,:).*(10.^(MEAN_TS(i,:)/10)));
     end
 end
-CF_MEAN = SDWBA_MEAN'/1e+3/1852^2 ;             % Convert CF to units of m^2/n.mi.^2
-
-%%
-% for ABC
-% for cluster = 1:1:3
-%     for i = 1:size(freq,2)
-%         CF_SDWBA_MEAN(cluster,i) = sum(lf(cluster+1,:).*wN(i,:))/sum(lf(cluster+1,:).*(10.^(MEAN_TS(i,:)/10)));
-%     end
-% end
-% CF_MEAN = CF_SDWBA_MEAN'/1e+3 ;   % Convert CF to units of m^2/m^2
+switch upper(units)
+    case 'ABC'
+        CF_MEAN = CF_SDWBA_MEAN'/1e+3;                   % g m^-2 per ABC (m^2 m^-2)
+    case 'NASC'
+        CF_MEAN = CF_SDWBA_MEAN'/1e+3/(4*pi*1852^2);     % g m^-2 per NASC (m^2 nmi^-2)
+    otherwise
+        error('calculate_cf_glider_NASC:units', 'units must be ''ABC'' or ''NASC''.');
+end
+fprintf('Conversion factors are per %s.\n', upper(units));
 %%
 a = [38; 67.5; 70; 74; 82; 91; 99; 108; 120; 125];
-ABC_CFS = [a CF_MEAN];
-CFS = table(ABC_CFS);
+CFS = array2table([a CF_MEAN],"VariableNames",{'freq' 'West' 'EI' 'South'});  % same layout as calculate_cf_glider.m
+CFS.Properties.Description = ['CF per ' upper(units)];
+CFS.Properties.UserData = upper(units);
 
