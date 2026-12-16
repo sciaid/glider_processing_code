@@ -5,7 +5,26 @@
 % load file with the output that is saved after using
 % scr_merge_gridded_glider_and_acoustic_data.m
 
-load('C:\Work\AMLR19_workup\AMLR01\output\1mx1m\gridded_AMLR01_AZFP_ABC_2019_1000m.mat');
+% ---- settings ----
+% Gridded ABC file from scr_merge_gridded_glider_and_acoustic_data.m.
+% Use the 5 m grid: 1 m bins averaged about one ping per bin (retired 12/2026).
+grid_file  = 'C:\Work\AMLR19_workup\AMLR01\output\5mx5m\gridded_AMLR01_AZFP_ABC_2019_1000m.mat';
+cf_file    = 'C:\Work\AMLR19_workup\AMLR01\UFF_Copa_2018_19.mat';
+acoustic_units = 'ABC';   % 'ABC' (sa, m2 m-2) or 'NASC' (sA, m2 nmi-2); the CF must be for the same quantity
+z_int_max  = 250;         % integrate from the surface to this depth (m)
+z_spike    = 245;         % ABC > spike_max in bins deeper than this (m) are set to NaN
+spike_max  = 1.0e-07;     % deep-spike threshold, in ABC units
+
+load(grid_file);
+
+% Depth rows from the bin edges, so the code works for any bin size.
+% zbins_gd are bin edges; row i spans zbins_gd(i) to zbins_gd(i+1).
+z_top = gridded_glider_abc.zbins_gd(1:end-1);
+z_bot = gridded_glider_abc.zbins_gd(2:end);
+nrow  = size(gridded_glider_abc.ABC, 1);
+z_top = z_top(1:nrow); z_bot = z_bot(1:nrow);
+int_rows   = z_bot <= z_int_max;   % rows fully within 0 to z_int_max
+spike_rows = z_top >= z_spike;
 
 
 %% remove deep_data_spike code.m
@@ -13,9 +32,9 @@ load('C:\Work\AMLR19_workup\AMLR01\output\1mx1m\gridded_AMLR01_AZFP_ABC_2019_100
 % remove_deep_data_spikes
 
 clean = gridded_glider_abc.ABC;
-clean_idx = gridded_glider_abc.ABC(50:end,:);
-clean_idx(clean_idx>1.0e-07) = NaN;
-clean(50:end,:) = clean_idx;
+clean_idx = gridded_glider_abc.ABC(spike_rows,:);
+clean_idx(clean_idx > spike_max) = NaN;
+clean(spike_rows,:) = clean_idx;
 
 % remove zeros and convert to NaN 
 % 2/4/22 AMC this is an issue with schools.
@@ -26,8 +45,23 @@ clean(50:end,:) = clean_idx;
 
 %%
 % load the Conversion Factors to convert ABC to density (g/m2)
-load('C:\Work\AMLR19_workup\AMLR01\UFF_Copa_2018_19.mat')
+load(cf_file)
 CF = UFF_Copa;
+% Check the CF matches the acoustic quantity. For krill, a CF per ABC is of
+% order 1e7 g m-2 per (m2 m-2); a CF per NASC is 4*pi*1852^2 (about 4.3e7)
+% times smaller, of order 1.
+switch upper(acoustic_units)
+    case 'ABC'
+        if any(CF(:) < 1e3)
+            error('CF looks like it is per NASC, but acoustic_units is ABC. Rebuild the CF with calculate_cf_glider_NASC(LF_fname, ''ABC'').');
+        end
+    case 'NASC'
+        if any(CF(:) > 1e3)
+            error('CF looks like it is per ABC, but acoustic_units is NASC. Rebuild the CF with calculate_cf_glider_NASC(LF_fname, ''NASC'').');
+        end
+    otherwise
+        error('acoustic_units must be ''ABC'' or ''NASC''.');
+end
 %CF=[5.7717e+07; 1.7132e+07;  2.2181e+07]; 
 
 % Figure 1 - Log transformed acoustic data for the
@@ -38,7 +72,7 @@ ax(1) = pcolor(1:length(gridded_glider_abc.num_pings_profil_gd),-1*gridded_glide
 shading flat
 title ('freq ABC')
 xlabel('Profile number')
-ylabel('Depth 5m bins')
+ylabel('Depth (m)')
 colorbar
 f = colorbar ;
 f.Label.String =' log10 ABC' ;
@@ -86,7 +120,7 @@ title('bubble plot of 120kHz density gm2')
 
 %% Density and biomass estimates
 % nasc_int = sum(clean,"omitnan");
-nasc_int = sum(clean(1:50,:), "omitnan"); % for first 250m only
+nasc_int = sum(clean(int_rows,:), "omitnan"); % surface to z_int_max (ABC or NASC, per acoustic_units)
 %nasc_int = sum(clean(2:201,3:end),"omitnan"); % why remove the first 2
 %dives?
 %nasc_int(nasc_int==0) = NaN; % amc 2/2/22 could also be an issue with schools
