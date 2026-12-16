@@ -1,4 +1,11 @@
-function [outdata]=BOOSTRP_SPATIAL_GLIDER_ESTIMATES(lats, lons, int_abc_in, yes_no)
+function [outdata]=BOOSTRP_SPATIAL_GLIDER_ESTIMATES(lats, lons, int_abc_in, yes_no, llgrid, ltgrid)
+% outdata = [grid_lon grid_lat mean var n], one row per occupied grid node.
+% Optional llgrid, ltgrid: longitude and latitude grid nodes
+% (default -62:0.2:-56.8 and -64:0.1:-62).
+% 12/2026: profiles are snapped to the nearest node per axis in one step
+% (same result as the nearxy loop), profiles outside the grid are dropped
+% instead of being piled onto edge nodes, and the group statistics are
+% computed with accumarray (NaN integrated values are ignored).
 
 % This function recodes glider acoustic data from a deployment into binned
 % data on a foixed but user definable size spatial grid. 
@@ -16,7 +23,6 @@ function [outdata]=BOOSTRP_SPATIAL_GLIDER_ESTIMATES(lats, lons, int_abc_in, yes_
 % Load the data of the gridded acoustic abc data that is in profiles
 
 % Requires M_Map for mapping https://www.eoas.ubc.ca/~rich/map.html
-% Requires nearxy.m 
 % C Reiss 06/06/2024
 %%%%%%%%%%%%
 %
@@ -41,8 +47,8 @@ int_abc=int_abc_in;
 
 %Convert the groups where there are data back to numbers
 
-llgrid=[-62.0:0.2:-56.8];
-ltgrid=[-64:0.1:-62];
+if nargin < 5 || isempty(llgrid), llgrid = -62.0:0.2:-56.8; end
+if nargin < 6 || isempty(ltgrid), ltgrid = -64:0.1:-62; end
 
 [xigrid,yigrid] = meshgrid(llgrid,ltgrid);
 
@@ -76,38 +82,27 @@ ltgrid=[-64:0.1:-62];
 % (here I havent removed the last few data yet)
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-%Now reshape the grid
-[rgrid,cgrid]=size(xigrid);
-lonsgrid=reshape(xigrid,rgrid*cgrid,1);
-latsgrid=reshape(yigrid,rgrid*cgrid,1);
+% Snap each profile to the nearest grid node (per axis = nearest node on a
+% rectilinear grid). Profiles more than half a cell outside the grid are dropped.
+dlon = llgrid(2) - llgrid(1);
+dlat = ltgrid(2) - ltgrid(1);
+ix = round((lons_gliders(:) - llgrid(1)) / dlon) + 1;
+iy = round((lats_gliders(:) - ltgrid(1)) / dlat) + 1;
+v = int_abc(:);
+ok = ix >= 1 & ix <= numel(llgrid) & iy >= 1 & iy <= numel(ltgrid) & ~isnan(v);
+fprintf('[BOOSTRP] %d profiles used, %d outside the grid or NaN dropped.\n', sum(ok), sum(~ok));
 
-%Now find the profile locations closest to the gridded locations
-for i=1:length(lons_gliders);
-[indexglider,distanceglider]=nearxy(lons_gliders(i),lats_gliders(i),lonsgrid,latsgrid);
-idxglider(i)=[indexglider];
-end
+node = sub2ind([numel(ltgrid) numel(llgrid)], iy(ok), ix(ok));
+[unode, ~, g] = unique(node);
+n  = accumarray(g, 1);
+s1 = accumarray(g, v(ok));
+mfish = s1 ./ n;
+vfish = accumarray(g, v(ok), [], @var);      % sample variance, as grpstats
+vfish(n < 2) = NaN;
+[r, c] = ind2sub([numel(ltgrid) numel(llgrid)], unode);
+grid_pntsglider = [llgrid(c)' ltgrid(r)'];
 
-
-%generate the new gridded profile locations
-new_lonsglider=lonsgrid(idxglider');
-new_latsglider=latsgrid(idxglider');
-
-%Now calculate the spatial mean ABC
-
-[mfish,sumfish,vfish,sfish,nufish,gfish] = grpstats([int_abc'],{[new_lonsglider] [new_latsglider]},{'mean','sum','var','sem','numel','gname'}) 
-
-
-%Convert the groups where there are data back to numbers
-for j=1:length(gfish)
-grd_lon=str2num(gfish{j,1});
-grd_lat=str2num(gfish{j,2});
-
-%cc=str2num(gfish{j,3});
-grid_pntsglider(j,:)=[grd_lon;grd_lat];
-%weeks(j)=cc;
-end
-
-outdata=[grid_pntsglider mfish vfish nufish];
+outdata = [grid_pntsglider mfish vfish n];
 
 if yes_no == 1;
 
