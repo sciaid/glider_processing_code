@@ -1,120 +1,78 @@
-% Append nc file created from pyglider with acoustic data output
-% 
+function out_nc = append_nc_with_acoustics(grid_nc, out_nc, gridded, freq_labels)
+% APPEND_NC_WITH_ACOUSTICS  Write gridded ABC into a COPY of the pyglider
+% grid file (e.g. <deployment>_grid-delayed-5m.nc). The original glider L3
+% file is never modified.
+%
+% out_nc = append_nc_with_acoustics(grid_nc, out_nc, gridded, freq_labels)
+%
+%   grid_nc      pyglider grid file
+%   out_nc       new file to write, e.g. <deployment>_grid-delayed-5m-acoustics.nc
+%   gridded      cell array of gridded_glider_abc structs, one per frequency
+%   freq_labels  cell array of labels, e.g. {'70','120'} -> abc_70, abc_120
+%
+% Profiles are placed by exact profile number and depths by bin midpoint, so
+% grids with different depth extents line up. The acoustic bins must use the
+% same bin size as the glider grid.
+%
+% Fixes from the old script: it wrote into the original grid file, its copy
+% step did not run (undefined outputFolder, *.txt), num_pings_profile_120
+% used the 70 kHz profile index, and nearest-profile matching could place a
+% profile in the wrong column.
 
-% read in nc grid-delayed-5m.nc from pyglider
-[INFILE1, INPATH1] = uigetfile('*.nc;*.*', 'Select pyglider grid-delayed-5m.nc files.','MultiSelect', 'off');
-
-filename = fullfile(INPATH1,INFILE1);
-ni1 = ncinfo(filename);
-for i=1:length(ni1.Variables)
-    vn1 = ni1.Variables(i).Name;
-    data_gridded.(vn1) = ncread(filename, vn1);  % The result is a structure 
+if strcmp(grid_nc, out_nc)
+    error('out_nc must differ from grid_nc, so the glider L3 file is not modified.');
 end
-% copy the file as a new name to not overwrite the original
-inputFiles = dir( fullfile('*.txt') );
-fileNames = { inputFiles.name };
-for k = 1 : length(inputFiles )
-  thisFileName = fileNames{k};
-  % Prepare the input filename.
-  inputFullFileName = fullfile(pwd, thisFileName);
-  % Prepare the output filename.
-  outputBaseFileName = sprintf('%s_T.txt', thisFileName(1:end-4));
-  outputFullFileName = fullfile(outputFolder, outputBaseFileName);
-  % Do the copying and renaming all at once.
-  copyfile(inputFullFileName, outputFullFileName);
+copyfile(grid_nc, out_nc);
+fileattrib(out_nc, '+w');
+
+if isempty(ncinfo_var(out_nc, 'profile'))
+    gprof = ncread(out_nc, 'profile_index');
+else
+    gprof = ncread(out_nc, 'profile');
+end
+gdepth = ncread(out_nc, 'depth');
+gprof = gprof(:); gdepth = gdepth(:);
+temp = ncread(out_nc, 'temperature');      % profiles x depth, as ncread returns it
+sz = size(temp);
+if sz(1) ~= numel(gprof)
+    error('Expected profiles x depth from ncread; got %d x %d.', sz(1), sz(2));
 end
 
-% copyfile filename sprintf('%s-acoustics.nc', fileNames)
-%% 70kHz
-% read in acoustic m file for all acoustic frequencies
-[file,location] = uigetfile('*.mat;*.*', 'Select 70 kHz gridded mat.','MultiSelect', 'off');
-gridded_70 = load(fullfile(location,file));
+for f = 1:numel(gridded)
+    G = gridded{f};
+    lab = freq_labels{f};
+    zmid = (G.zbins_gd(1:end-1) + G.zbins_gd(2:end)) / 2;
+    [zin, zk] = ismember(round(zmid(:)*100), round(gdepth*100));
+    [pin, pk] = ismember(G.avg_profile_num_gd(:), gprof);
 
-% create grid of NaNs for size of profiles and depth (profiles x depth)
-abc_70 = NaN(size(data_gridded.temperature));
-% use profile number for index 
-[near_idx, near_dist] = nearestpoint(gridded_70.gridded_glider_abc.avg_profile_num_gd,data_gridded.profile);
+    abc = nan(sz);
+    abc(pk(pin), zk(zin)) = G.ABC(zin, pin)';
+    npings = nan(sz(1), 1);
+    npings(pk(pin)) = G.num_pings_profil_gd(pin);
+    fprintf('[append_nc] %s kHz: %d of %d profiles and %d of %d depth bins placed.\n', ...
+        lab, sum(pin), numel(pin), sum(zin), numel(zin));
 
-[R,C] = size(gridded_70.gridded_glider_abc.ABC); % get the size of ABC
+    vname = ['abc_' lab];
+    nccreate(out_nc, vname, 'Dimensions', {'time', sz(1), 'depth', sz(2)}, 'Datatype', 'double');
+    ncwrite(out_nc, vname, abc);
+    ncwriteatt(out_nc, vname, 'units', 'm2 m-2');
+    ncwriteatt(out_nc, vname, 'long_name', ['area backscattering coefficient, ' lab ' kHz']);
+    ncwriteatt(out_nc, vname, 'instrument', 'instrument_echosounder');
+    ncwriteatt(out_nc, vname, 'comment', ['Mean ABC per glider profile and depth bin from Echoview cell exports ' ...
+        '(cleaned of background and impulse noise). Bins with possible bottom integration set to NaN.']);
 
-l_depth = length(data_gridded.depth) - R; % difference between depth and depth of ABC
+    nname = ['num_pings_profile_' lab];
+    nccreate(out_nc, nname, 'Dimensions', {'time', sz(1)}, 'Datatype', 'double');
+    ncwrite(out_nc, nname, npings);
+    ncwriteatt(out_nc, nname, 'comment', 'Number of Echoview intervals averaged into each profile');
+    ncwriteatt(out_nc, nname, 'units', '1');
+end
+end
 
-abc_nan = NaN(l_depth,C); % create matrix for the missing depths
-
-full_abc_70 = [gridded_70.gridded_glider_abc.ABC; abc_nan]; % append NaNs so grid is the same size as NetCDF
-
-abc_70(near_idx,:) = full_abc_70'; % put abc data in the correct profile
-
-
- % number of pings per profile
-l_profile = length(data_gridded.profile); % length of profile
-num_pings_profile_70 = NaN(l_profile,1);
-num_pings_profile_70(near_idx,:) = gridded_70.gridded_glider_abc.num_pings_profil_gd';
-
-
-
-
-
-sz = size(abc_70); % get rows and column count for use with dimensions
-% Define the new variable to append
-nccreate(filename, "abc_70","Dimensions", {"time",sz(1),"depth",sz(2)},"Datatype", "double", "Format","netcdf4");
-ncwrite(filename,"abc_70",abc_70)
-fileattrib(filename,"+w");
-
-% variable attributes
-ncwriteatt(filename,'abc_70','units','m2 m-2')
-ncwriteatt(filename,'abc_70','platform','platform')
-ncwriteatt(filename,'abc_70','long_name','area backscatter coefficeient of 70 kHz')
-ncwriteatt(filename,'abc_70','instrument','insturment_echosounder') 
-ncwriteatt(filename,'abc_70','comment','ABC values in 5m bins of acoustic data exported from Echoview. Acoustic data was cleaned of background noise and impulse noise. Full energy from Sv was exported in 5m x 5m bins.')
-
-nccreate(filename, "num_pings_profile_70","Dimensions", {"time",sz(1)},"Datatype", "double", "Format","netcdf4");
-ncwrite(filename,'num_pings_profile_70',num_pings_profile_70)
-ncwriteatt(filename,'num_pings_profile_70','comment','The number of acoustic pings per profile')
-ncwriteatt(filename,'num_pings_profile_70','units','number')
-
-
-%% 120kHz
-[file1, location1] = uigetfile('*.mat;*.*', 'Select 120 kHz gridded mat.','MultiSelect', 'off');
-gridded_120 = load(fullfile(location1,file1));
-
-% create grid of NaNs for size of profiles and depth (profiles x depth)
-abc_120 = NaN(size(data_gridded.temperature));
-% use profile number for index 
-[near_idx_120, near_dist_120] = nearestpoint(gridded_120.gridded_glider_abc.avg_profile_num_gd,data_gridded.profile);
-
-[R_120,C_120] = size(gridded_120.gridded_glider_abc.ABC); % get the size of ABC
-
-l_depth_120 = length(data_gridded.depth) - R_120; % difference between depth and depth of ABC
-
-abc_nan_120 = NaN(l_depth_120,C_120); % create matrix for the missing depths
-
-full_abc_120 = [gridded_120.gridded_glider_abc.ABC; abc_nan_120]; % append NaNs so grid is the same size as NetCDF
-
-abc_120(near_idx_120,:) = full_abc_120'; % put abc data in the correct profile
-
-sz120 = size(abc_120); % get rows and column count for use with dimensions
-
- % number of pings per profile
-l_profile = length(data_gridded.profile); % length of profile
-num_pings_profile_120 = NaN(l_profile,1);
-num_pings_profile_120(near_idx,:) = gridded_120.gridded_glider_abc.num_pings_profil_gd';
-
-
-% Define the new variable to append
-nccreate(filename, "abc_120","Dimensions", {"time",sz120(1),"depth",sz120(2)},"Datatype", "double", "Format","netcdf4");
-ncwrite(filename,"abc_120",abc_120)
-fileattrib(filename,"+w");
-
-% variable attributes
-ncwriteatt(filename,'abc_120','units','m2 m-2')
-ncwriteatt(filename,'abc_120','platform','platform')
-ncwriteatt(filename,'abc_120','long_name','area backscatter coefficeient of 120 kHz')
-ncwriteatt(filename,'abc_120','instrument','insturment_echosounder') 
-ncwriteatt(filename,'abc_120','comment','ABC values in 5m bins of acoustic data exported from Echoview. Acoustic data was cleaned of background noise and impulse noise. Full energy from Sv was exported in 5m x 5m bins.')
-
-
-nccreate(filename, "num_pings_profile_120","Dimensions", {"time",sz120(1)},"Datatype", "double", "Format","netcdf4");
-ncwrite(filename,'num_pings_profile_120',num_pings_profile_120)
-ncwriteatt(filename,'num_pings_profile_120','comment','The number of acoustic pings per profile')
-ncwriteatt(filename,'num_pings_profile_120','units','number')
+function v = ncinfo_var(fn, name)
+ni = ncinfo(fn);
+v = [];
+for i = 1:numel(ni.Variables)
+    if strcmp(ni.Variables(i).Name, name), v = ni.Variables(i); return; end
+end
+end
