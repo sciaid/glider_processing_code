@@ -1,9 +1,9 @@
-function [gridded, details] = merge_glider_acoustics(cfg)
+function [gridded, details, dsv] = merge_glider_acoustics(cfg)
 % MERGE_GLIDER_ACOUSTICS  Merge Echoview ABC cell exports with esdglider
 % glider data, for any set of frequencies (AZFP 38/67.5/125 kHz, Nortek
 % 70/120 kHz).
 %
-% [gridded, details] = merge_glider_acoustics(cfg)
+% [gridded, details, dsv] = merge_glider_acoustics(cfg)
 %
 % Required cfg fields
 %   deployment   e.g. 'amlr08-20260415'
@@ -33,12 +33,22 @@ function [gridded, details] = merge_glider_acoustics(cfg)
 %                       esdglider global attributes)
 %   serial_number       echosounder serial ([] = from the instrument_<key>
 %                       variable esdglider writes, in the grid or sci file)
+%   dsv_hist            histogram of the dB difference Sv(high) - Sv(low)
+%                       per 5 m bin of each Echoview interval (true; needs
+%                       two or more frequencies); see dsv_histogram
+%   dsv_pair            [high low] kHz, e.g. [125 67.5] ([] = the two
+%                       frequencies when there are exactly two)
+%   dsv_min_sv          both Sv above this, dB (-80)
+%   dsv_zmax            bins shallower than this, m (250)
+%   db_window           [min max] dB krill window drawn on the histogram ([])
 %
 % Outputs
 %   gridded   cell array, one gridded_glider_abc struct per frequency (the
 %             input to Glider_paper_figures_and_maps.m)
 %   details   per-frequency intermediate results (binned intervals B and
 %             profile averages P) for checking
+%   dsv       dB-difference histogram (dsv_histogram output; [] if not made),
+%             also saved as dsv_<deployment>_<high>-<low>kHz.mat
 %
 % Example: see run_merge_example.m
 
@@ -92,6 +102,28 @@ for i = 1:nf
     fprintf('[%g kHz] done in %.1f s\n', f.khz, toc(t0));
 end
 
+dsv = [];
+if cfg.dsv_hist && nf >= 2
+    khzs = [cfg.freqs.khz];
+    pair = cfg.dsv_pair;
+    if isempty(pair) && nf == 2, pair = sort(khzs, 'descend'); end
+    if isempty(pair)
+        warning('merge_glider_acoustics:dsv', 'Set cfg.dsv_pair (e.g. [125 67.5]) for the dB-difference histogram.');
+    else
+        ih = find(abs(khzs - pair(1)) < 0.01, 1); il = find(abs(khzs - pair(2)) < 0.01, 1);
+        if isempty(ih) || isempty(il)
+            error('merge_glider_acoustics:dsv', 'cfg.dsv_pair %s is not in cfg.freqs.', mat2str(pair));
+        end
+        dsv = dsv_histogram(details(ih).B, details(il).B, pair, struct('min_sv', cfg.dsv_min_sv, ...
+            'zmax', cfg.dsv_zmax, 'window', cfg.db_window, 't_window', cfg.survey_window, ...
+            'plot', true, 'title', cfg.deployment));
+        if cfg.save_mat
+            save(fullfile(cfg.out_dir, sprintf('dsv_%s_%s-%skHz.mat', cfg.deployment, ...
+                freq_label(pair(1)), freq_label(pair(2)))), 'dsv');
+        end
+    end
+end
+
 if cfg.write_nc
     [~, base] = fileparts(cfg.grid_nc);
     out_nc = fullfile(cfg.out_dir, [base '-acoustics.nc']);
@@ -125,7 +157,8 @@ if ~all(isfield(cfg.freqs, {'khz', 'dir'})) || ~isempty(setdiff(fieldnames(cfg.f
 end
 def = struct('out_dir', pwd, 'zbins', 0:5:1100, 'max_gap_s', 60, 'min_cells', 2, ...
     'survey_window', [], 'bottom_check_depth', 400, 'write_nc', true, 'write_sv', true, ...
-    'save_mat', true, 'plot', false, 'instrument', [], 'serial_number', [], 'ecs', '', 'ev_file', '');
+    'save_mat', true, 'plot', false, 'instrument', [], 'serial_number', [], 'ecs', '', 'ev_file', '', ...
+    'dsv_hist', true, 'dsv_pair', [], 'dsv_min_sv', -80, 'dsv_zmax', 250, 'db_window', []);
 known = [req fieldnames(def)'];
 extra = setdiff(fieldnames(cfg), known);
 if ~isempty(extra)
