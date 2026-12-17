@@ -5,6 +5,8 @@
 % load file with the output that is saved after using
 % scr_merge_gridded_glider_and_acoustic_data.m
 
+addpath(fullfile(fileparts(mfilename('fullpath')), 'third_party'));  % colorcet
+
 % ---- settings ----
 % Gridded ABC file from scr_merge_gridded_glider_and_acoustic_data.m.
 % Use the 5 m grid: 1 m bins averaged about one ping per bin (retired 12/2026).
@@ -125,8 +127,8 @@ nasc_int = sum(clean(int_rows,:), "omitnan"); % surface to z_int_max (ABC or NAS
 %dives?
 %nasc_int(nasc_int==0) = NaN; % amc 2/2/22 could also be an issue with schools
 gm2 = nasc_int*CF;
-gm2_std = std(gm2) % standard deviation
-gm2_ste = std(gm2)/sqrt(length(gm2)) % standard error
+gm2_std = std(gm2, "omitnan") % standard deviation
+gm2_ste = gm2_std/sqrt(sum(~isnan(gm2))) % standard error
 mean_gm2 = mean(gm2,"omitnan")
 %biomassCS = (mean_gm2*3.3e+9)/1.0e+6 %  area of Cape Shirreff survey
 biomassBS = (mean_gm2*9.0e+9)/1.0e+6 %  area of Bransfield surveyhel
