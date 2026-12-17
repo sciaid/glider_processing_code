@@ -15,7 +15,9 @@
 % transects (define_transects: NW-SE lines across Bransfield Strait;
 % connecting legs left out) and
 % the stratum mean and variance come from length-weighted transect means
-% (jolly_hampton). The per-dive mean is also printed for comparison.
+% (jolly_hampton). A second estimate, the gridded bootstrap of
+% WG-ASAM-2025-15 (gridded_bootstrap: dives averaged in 0.2 x 0.1 deg cells,
+% cell means bootstrapped), and the per-dive mean are printed beside it.
 %
 % Optional: m_map (https://www.eoas.ubc.ca/~rich/map.html) with GSHHS and
 % ETOPO for the map in Figure 3; it is skipped if m_map is not on the path.
@@ -121,7 +123,7 @@ fprintf(['%s, %s, 0-%g m: %d dives, mean %.2f g m-2 (SD %.2f, SE %.2f), ' ...
 
 %% Jolly and Hampton (1990): transects as sampling units, one stratum
 % The per-dive mean above weights every dive equally and its SE treats
-% dives as independent; this is the estimate to report.
+% dives as independent. Report this and/or the gridded bootstrap below.
 T  = define_transects(t_prof, lat_prof, lon_prof, tr_opts);   % map: check the lines
 JH = jolly_hampton(gm2, T.id, T.length_km);
 biomass_JH_t = JH.mean * survey_area_m2 / 1e6;
@@ -131,6 +133,13 @@ fprintf(['Jolly & Hampton: %d transects, mean %.2f g m-2, SE %.2f, CV %.1f%%; ' 
 disp(table((1:T.n)', cellstr(datestr(T.t_start, 'yyyy-mm-dd HH:MM')), ...
     cellstr(datestr(T.t_end, 'yyyy-mm-dd HH:MM')), T.length_km, T.n_dives, ...
     'VariableNames', {'transect', 'start_utc', 'end_utc', 'length_km', 'dives'}));
+
+%% Gridded bootstrap (WG-ASAM-2025-15): dives averaged in 0.2 x 0.1 deg
+% cells, cell means bootstrapped, so oversampled areas do not dominate
+GB = gridded_bootstrap(gm2, lat_prof, lon_prof, struct('n_boot', 1000, 'seed', 1));
+fprintf(['Gridded bootstrap: %d cells (%d dives), mean %.2f g m-2, 95%% CI %.2f-%.2f (%s), ' ...
+    'CV %.1f%%; biomass %.0f t (CI %.0f-%.0f t)\n'], GB.n_cells, GB.n_dives, GB.mean, GB.ci, ...
+    GB.ci_method, 100 * GB.cv, GB.mean * survey_area_m2 / 1e6, GB.ci * survey_area_m2 / 1e6);
 
 %% Figure 1 - log10 ABC, all profiles
 figure(1); clf
