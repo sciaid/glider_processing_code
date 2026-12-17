@@ -24,7 +24,8 @@ function [gridded, details] = merge_glider_acoustics(cfg)
 %   write_nc            write <grid>-acoustics.nc copy (true)
 %   write_sv            also write mean Sv per bin to the NetCDF (true)
 %   save_mat            save gridded_<deployment>_ABC_<f>kHz.mat (true)
-%   plot                quick-look figures (false)
+%   plot                quick-look figures: echogram of log10 ABC and a
+%                       position-check map (plot_merge_map) (false)
 %   ecs                 deployment .ecs file (covers all frequencies);
 %                       written to the NetCDF ('' = not recorded)
 %   ev_file             Echoview EV file ('' = not recorded)
@@ -48,6 +49,10 @@ addpath(fullfile(here, 'third_party'), fileparts(here));   % helpers; repo root 
 % ---- glider data ----
 glider_time = epoch2datenum(double(ncread(cfg.sci_nc, 'time')));
 glider_profile = double(ncread(cfg.sci_nc, 'profile_index'));
+if cfg.plot
+    track_lat = double(ncread(cfg.sci_nc, 'latitude'));
+    track_lon = double(ncread(cfg.sci_nc, 'longitude'));
+end
 data_gridded = read_nc_struct(cfg.grid_nc);
 
 nf = numel(cfg.freqs);
@@ -102,6 +107,7 @@ if cfg.plot
         figure; pcolor(1:numel(G.avg_profile_num_gd), -G.zbins_gd(2:end), log10(G.ABC)); shading flat
         colorbar; xlabel('Profile number'); ylabel('Depth (m)');
         title(sprintf('%s %g kHz log10 ABC', cfg.deployment, G.frequency_khz))
+        plot_merge_map(G, track_lat, track_lon, sprintf('%s %g kHz', cfg.deployment, G.frequency_khz));
     end
 end
 end

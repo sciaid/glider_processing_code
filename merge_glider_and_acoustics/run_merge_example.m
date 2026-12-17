@@ -25,6 +25,6 @@ cfg.ev_file = 'ABC_amlr08-20260415_AZFP55139.EV';
 cfg.out_dir = 'C:\data\amlr08-20260415\acoustics';
 % Optional (defaults shown in merge_glider_acoustics.m):
 % cfg.max_gap_s = 60;  cfg.survey_window = [datenum(2026,4,20) datenum(2026,5,30)];
-% cfg.plot = true;
+cfg.plot = true;   % echogram + map to check positions
 
 [gridded, details] = merge_glider_acoustics(cfg);
