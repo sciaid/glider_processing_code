@@ -9,6 +9,13 @@
 %              (save('CF_Copa_2025_26.mat', 'CFS')). An old file holding a
 %              single UFF_Copa value also works.
 %
+% Biomass method: Jolly, G.M. and Hampton, I. 1990. A stratified random
+% transect design for acoustic surveys of fish stocks. Canadian Journal of
+% Fisheries and Aquatic Sciences, 47: 1282-1291. Note: Jolly and Hampton use
+% transects as sampling units (length-weighted transect means, variance
+% between transects within strata); this script averages dives, so group
+% dives into transects/strata to follow that method exactly.
+%
 % Optional: m_map (https://www.eoas.ubc.ca/~rich/map.html) with GSHHS and
 % ETOPO for the map in Figure 3; it is skipped if m_map is not on the path.
 
