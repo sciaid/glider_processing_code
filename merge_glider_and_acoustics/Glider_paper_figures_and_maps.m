@@ -1,348 +1,215 @@
-% Make a bunch of figures for the Glider paper - CSR
+% GLIDER_PAPER_FIGURES_AND_MAPS  Krill density (g m-2), biomass and figures
+% for one deployment and one frequency - CSR, AMC
+%
+% Inputs
+%   grid_file  gridded_<deployment>_ABC_<f>kHz.mat written by
+%              merge_glider_acoustics (run_merge_example.m). It already
+%              holds only the survey window, if one was set there.
+%   cf_file    .mat with the CFS table from conversion_factors/calculate_cf_glider
+%              (save('CF_Copa_2025_26.mat', 'CFS')). An old file holding a
+%              single UFF_Copa value also works.
+%
+% Optional: m_map (https://www.eoas.ubc.ca/~rich/map.html) with GSHHS and
+% ETOPO for the map in Figure 3; it is skipped if m_map is not on the path.
 
-%Load the combined acoustic and glider data. This is from using the code
-%XX, XX, XX
-% load file with the output that is saved after using
-% scr_merge_gridded_glider_and_acoustic_data.m
-
-addpath(fullfile(fileparts(mfilename('fullpath')), 'third_party'));  % colorcet
+here = fileparts(mfilename('fullpath'));
+addpath(fullfile(here, 'third_party'));                   % colorcet
+addpath(here);                                            % freq_label
 
 % ---- settings ----
-% Gridded ABC file from scr_merge_gridded_glider_and_acoustic_data.m.
-% Use the 5 m grid: 1 m bins averaged about one ping per bin (retired 12/2026).
-grid_file  = 'C:\Work\AMLR19_workup\AMLR01\output\5mx5m\gridded_AMLR01_AZFP_ABC_2019_1000m.mat';
-cf_file    = 'C:\Work\AMLR19_workup\AMLR01\UFF_Copa_2018_19.mat';
+deployment = 'amlr08-20260415';
+out_dir    = 'C:\data\amlr08-20260415\acoustics';         % cfg.out_dir of the run file
+freq_khz   = 67.5;
+grid_file  = fullfile(out_dir, sprintf('gridded_%s_ABC_%skHz.mat', deployment, freq_label(freq_khz)));
+cf_file    = 'C:\data\krill_lengths\CF_Copa_2025_26.mat'; % from calculate_cf_glider
+cf_column  = 'Copa';      % LFD column of the CFS table to use
 acoustic_units = 'ABC';   % 'ABC' (sa, m2 m-2) or 'NASC' (sA, m2 nmi-2); the CF must be for the same quantity
 z_int_max  = 250;         % integrate from the surface to this depth (m)
 z_spike    = 245;         % ABC > spike_max in bins deeper than this (m) are set to NaN
 spike_max  = 1.0e-07;     % deep-spike threshold, in ABC units
+chl_z_max  = 100;         % chlorophyll integrated/averaged over 0 to this depth (m)
+survey_area_m2 = 9.0e9;   % survey area for biomass (Bransfield 9.0e9; Cape Shirreff 3.3e9)
+zoom_profiles  = [];      % e.g. 150:300 for a close-up echogram in Figure 5; [] = none
+flab = sprintf('%g kHz', freq_khz);
 
-load(grid_file);
+load(grid_file);          % gridded_glider_abc
+G = gridded_glider_abc;
 
 % Depth rows from the bin edges, so the code works for any bin size.
 % zbins_gd are bin edges; row i spans zbins_gd(i) to zbins_gd(i+1).
-z_top = gridded_glider_abc.zbins_gd(1:end-1);
-z_bot = gridded_glider_abc.zbins_gd(2:end);
-nrow  = size(gridded_glider_abc.ABC, 1);
-z_top = z_top(1:nrow); z_bot = z_bot(1:nrow);
+nrow  = size(G.ABC, 1);
+z_top = G.zbins_gd(1:nrow);   z_top = z_top(:);
+z_bot = G.zbins_gd(2:nrow+1); z_bot = z_bot(:);
+z_mid = (z_top + z_bot) / 2;
 int_rows   = z_bot <= z_int_max;   % rows fully within 0 to z_int_max
 spike_rows = z_top >= z_spike;
+chl_rows   = z_bot <= chl_z_max;
+nprof = size(G.ABC, 2);
+prof_x = 1:nprof;
+t_prof   = G.avg_time_gd(:)';           % per-profile time, lat, lon as rows
+lat_prof = G.avg_lat_gd(:)';
+lon_prof = G.avg_lon_gd(:)';
 
+%% remove deep data spikes
+clean = G.ABC;
+x = clean(spike_rows, :);
+x(x > spike_max) = NaN;
+clean(spike_rows, :) = x;
 
-%% remove deep_data_spike code.m
+%% glider variables on the acoustic depth rows
+% grid_glider_abc stores glider_<var> as glider-depth x profile; the glider
+% grid may have a different number of depth bins, so match rows by depth.
+temp = glider_on_acoustic_rows(G, 'glider_temperature', z_top, z_bot);
+sal  = glider_on_acoustic_rows(G, 'glider_salinity', z_top, z_bot);
+chl  = glider_on_acoustic_rows(G, 'glider_chlorophyll', z_top, z_bot);
 
-% remove_deep_data_spikes
-
-clean = gridded_glider_abc.ABC;
-clean_idx = gridded_glider_abc.ABC(spike_rows,:);
-clean_idx(clean_idx > spike_max) = NaN;
-clean(spike_rows,:) = clean_idx;
-
-% remove zeros and convert to NaN 
-% 2/4/22 AMC this is an issue with schools.
-
-% clean_125(clean_125==0) = NaN;
-% clean_67(clean_67==0) = NaN;
-% clean_38(clean_38==0) = NaN;
-
-%%
-% load the Conversion Factors to convert ABC to density (g/m2)
-load(cf_file)
-CF = UFF_Copa;
-% Check the CF matches the acoustic quantity. For krill, a CF per ABC is of
-% order 1e7 g m-2 per (m2 m-2); a CF per NASC is 4*pi*1852^2 (about 4.3e7)
-% times smaller, of order 1.
+%% conversion factor
+S = load(cf_file);
+if isfield(S, 'CFS')
+    if ~isempty(S.CFS.Properties.UserData) && ~strcmpi(S.CFS.Properties.UserData, acoustic_units)
+        error('The CF table is per %s but acoustic_units is %s.', S.CFS.Properties.UserData, acoustic_units);
+    end
+    r = abs(S.CFS.freq - freq_khz) < 0.01;
+    if ~any(r), error('No CF for %g kHz in %s.', freq_khz, cf_file); end
+    CF = S.CFS{r, cf_column};
+elseif isfield(S, 'UFF_Copa')
+    CF = S.UFF_Copa;
+    if ~isscalar(CF)
+        error('UFF_Copa holds %d values; make a CFS table with calculate_cf_glider and set cf_column.', numel(CF));
+    end
+else
+    error('%s holds neither a CFS table nor UFF_Copa.', cf_file);
+end
+% For krill, a CF per ABC is of order 1e7 g m-2 per (m2 m-2); a CF per NASC
+% is 4*pi*1852^2 (about 4.3e7) times smaller, of order 1.
 switch upper(acoustic_units)
     case 'ABC'
-        if any(CF(:) < 1e3)
-            error('CF looks like it is per NASC, but acoustic_units is ABC. Rebuild the CF with calculate_cf_glider_NASC(LF_fname, ''ABC'').');
-        end
+        if CF < 1e3, error('CF looks like it is per NASC, but acoustic_units is ABC. Rebuild it with calculate_cf_glider(LF, ''ABC'').'); end
     case 'NASC'
-        if any(CF(:) > 1e3)
-            error('CF looks like it is per ABC, but acoustic_units is NASC. Rebuild the CF with calculate_cf_glider_NASC(LF_fname, ''NASC'').');
-        end
+        if CF > 1e3, error('CF looks like it is per ABC, but acoustic_units is NASC. Rebuild it with calculate_cf_glider(LF, ''NASC'').'); end
     otherwise
         error('acoustic_units must be ''ABC'' or ''NASC''.');
 end
-%CF=[5.7717e+07; 1.7132e+07;  2.2181e+07]; 
+fprintf('CF = %.4g g m-2 per %s at %s (%s)\n', CF, upper(acoustic_units), flab, cf_column);
 
-% Figure 1 - Log transformed acoustic data for the
-% entire survey
-figure(1)
+%% density and biomass
+A = clean(int_rows, :);
+abc_int = sum(A, 1, 'omitnan');            % surface to z_int_max
+abc_int(~any(isfinite(A), 1)) = NaN;       % no acoustic data: NaN, not 0 g m-2
+gm2 = abc_int * CF;
+n_dives  = sum(isfinite(gm2));
+mean_gm2 = mean(gm2, 'omitnan');
+gm2_std  = std(gm2, 'omitnan');
+gm2_ste  = gm2_std / sqrt(n_dives);        % dives are not independent: use the bootstrap for the CV
+biomass_t = mean_gm2 * survey_area_m2 / 1e6;
+fprintf(['%s, %s, 0-%g m: %d dives, mean %.2f g m-2 (SD %.2f, SE %.2f), ' ...
+    'biomass %.0f t over %.2g km2\n'], deployment, flab, z_int_max, n_dives, ...
+    mean_gm2, gm2_std, gm2_ste, biomass_t, survey_area_m2 / 1e6);
 
-ax(1) = pcolor(1:length(gridded_glider_abc.num_pings_profil_gd),-1*gridded_glider_abc.zbins_gd(2:end),log10(clean));
-shading flat
-title ('freq ABC')
-xlabel('Profile number')
-ylabel('Depth (m)')
-colorbar
-f = colorbar ;
-f.Label.String =' log10 ABC' ;
+%% Figure 1 - log10 ABC, all profiles
+figure(1); clf
+imagesc(prof_x, z_mid, log10(clean));
+colorcet('BWRA'); f = colorbar; f.Label.String = 'log10 ABC';
+title([flab ' ABC']); xlabel('Profile number'); ylabel('Depth (m)')
 
-%% 
-% Bubble plot of density
-figure(2)
-geobubble(gridded_glider_abc.glider_latitude,gridded_glider_abc.glider_longitude,mean(gridded_glider_abc.ABC*CF,'omitnan'),'SizeLimits',[0,20])
-title('bubble plot of 120kHz density gm2')
+%% Figure 2 - bubble plot of density
+figure(2); clf
+ok = isfinite(gm2) & isfinite(lat_prof) & isfinite(lon_prof);
+geobubble(lat_prof(ok), lon_prof(ok), gm2(ok), 'SizeLimits', [0, 20]);
+title(['Krill density (g m^{-2}), ' flab])
 
-%% subplots
-% subplot(3,1,1)
-% ax(1)=pcolor([1:length(gridded_glider_abc.num_pings_profil_gd)],-1*gridded_glider_abc.zbins_gd(2:end),log10(clean_125));
-% shading flat
-% title ('125 kHz ABC')
-% xlabel('Profile number')
-% ylabel('Depth 1m bins')
-% colorbar
-% f=colorbar ;
-% f.Label.String=' log10 ABC -- 125 kHz' ;
-% 
-% subplot(3,1,2)
-% ax(2)=pcolor([1:length(gridded_glider_abc.num_pings_profil_gd)],-1*gridded_glider_abc.zbins_gd(2:end),log10(clean_67));
-% shading flat
-% colorcet('BWRA')
-% title ('67 kHz ABC')
-% xlabel('Profile number')
-% ylabel('Depth 1m bins')
-% colorbar
-% f=colorbar;
-% f.Label.String=' log10 ABC -- 67 kHz';
-% 
-% 
-% subplot(3,1,3)
-% ax(3)=pcolor([1:length(gridded_glider_abc.num_pings_profil_gd)],-1*gridded_glider_abc.zbins_gd(2:end),log10(clean_38));
-% shading flat
-% colorcet('BWRA')
-% title ('38 kHz ABC')
-% xlabel('Profile number')
-% ylabel('Depth 5m bins')
-% colorbar
-% f=colorbar;
-% f.Label.String=' log10 ABC -- 38 kHz';
+%% Figure 3 - map of density (m_map)
+if exist('m_proj', 'file')
+    figure(3); clf
+    lon = lon_prof; lat = lat_prof;
+    m_proj('lambert', 'longitudes', [min(lon) max(lon)] + [-0.5 0.5], ...
+        'latitudes', [min(lat) max(lat)] + [-0.25 0.25]);
+    m_grid('box', 'on');
+    m_tbase('contour', [-500 -1000 -3000], 'edgecolor', 'k');
+    m_gshhs_h('patch', [.7 .7 .7], 'edgecolor', 'k');
+    hold on
+    m_plot(lon, lat, 'k');
+    m_scatter(lon(ok), lat(ok), 5 + 10 * sqrt(gm2(ok)), gm2(ok), 'filled');
+    colorcet('BWG'); f = colorbar; f.Label.String = 'g m^{-2}';
+    title(['Integrated krill density (g m^{-2}), ' flab])
+end
 
+%% Figure 4 - T-S coloured by density per depth bin, and by chlorophyll
+figure(4); clf
+subplot(1, 2, 1)
+scatter(sal(:), temp(:), 6, log10(clean(:) * CF), 'filled')
+colorcet('BWG'); f = colorbar; f.Label.String = ['log10 g m^{-2} per depth bin, ' flab];
+ylabel('Temperature (C)'); xlabel('Salinity')
+subplot(1, 2, 2)
+scatter(sal(:), temp(:), 6, log10(chl(:)), 'filled')
+colorcet('BWG'); f = colorbar; f.Label.String = 'log10 chlorophyll-a';
+ylabel('Temperature (C)'); xlabel('Salinity')
 
-%% Density and biomass estimates
-% nasc_int = sum(clean,"omitnan");
-nasc_int = sum(clean(int_rows,:), "omitnan"); % surface to z_int_max (ABC or NASC, per acoustic_units)
-%nasc_int = sum(clean(2:201,3:end),"omitnan"); % why remove the first 2
-%dives?
-%nasc_int(nasc_int==0) = NaN; % amc 2/2/22 could also be an issue with schools
-gm2 = nasc_int*CF;
-gm2_std = std(gm2, "omitnan") % standard deviation
-gm2_ste = gm2_std/sqrt(sum(~isnan(gm2))) % standard error
-mean_gm2 = mean(gm2,"omitnan")
-%biomassCS = (mean_gm2*3.3e+9)/1.0e+6 %  area of Cape Shirreff survey
-biomassBS = (mean_gm2*9.0e+9)/1.0e+6 %  area of Bransfield surveyhel
+%% Figure 5 - density against chlorophyll, temperature and salinity (per dive)
+chl_int  = sum(chl(chl_rows, :), 1, 'omitnan');
+temp_avg = mean(temp(chl_rows, :), 1, 'omitnan');
+chl_avg  = mean(chl(chl_rows, :), 1, 'omitnan');
+sal_avg  = mean(sal(chl_rows, :), 1, 'omitnan');
+lg = log10(gm2);
+zl = sprintf('0-%g m', chl_z_max);
+figure(5); clf
+subplot(2, 2, 1); plot(chl_int, lg, '.')
+ylabel(['log10 g m^{-2}, ' flab]); xlabel(['Chlorophyll-a, summed ' zl])
+subplot(2, 2, 2); plot(temp_avg, chl_avg, '.')
+ylabel(['Chlorophyll-a, mean ' zl]); xlabel(['Temperature (C), mean ' zl])
+subplot(2, 2, 3); plot(temp_avg, lg, '.')
+ylabel(['log10 g m^{-2}, ' flab]); xlabel(['Temperature (C), mean ' zl])
+subplot(2, 2, 4); plot(sal_avg, lg, '.')
+ylabel(['log10 g m^{-2}, ' flab]); xlabel(['Salinity, mean ' zl])
 
+%% Figure 6 - close-up echogram
+if ~isempty(zoom_profiles)
+    figure(6); clf
+    imagesc(zoom_profiles, z_mid, log10(clean(:, zoom_profiles)));
+    colorcet('BWRA'); f = colorbar; f.Label.String = 'log10 ABC';
+    title(sprintf('%s ABC, profiles %d-%d', flab, zoom_profiles(1), zoom_profiles(end)))
+    xlabel('Profile number'); ylabel('Depth (m)')
+end
 
+%% Figure 7 - density and chlorophyll by local solar hour
+% Local solar hour from longitude (UTC + lon/15), so the diel pattern is not
+% shifted by the time zone. Means are of g m-2, not log10 (zeros would be -Inf).
+hr = floor(mod(24 * mod(t_prof, 1) + lon_prof / 15, 24)) + 1;
+[m_d, se_d] = hourly(hr, gm2);
+[m_c, se_c] = hourly(hr, chl_avg);
+figure(7); clf
+subplot(2, 1, 1); errorbar(0:23, m_d, se_d, '.-')
+ylabel(['g m^{-2}, ' flab]); xlim([-0.5 23.5])
+subplot(2, 1, 2); errorbar(0:23, m_c, se_c, '.-')
+ylabel(['Chlorophyll-a, mean ' zl]); xlabel('Local solar hour'); xlim([-0.5 23.5])
 
-%Calculate some biomasses for each of the frequencies
+%% ---- local functions ----
+function y = glider_on_acoustic_rows(G, name, z_top, z_bot)
+% glider variable (glider depth x profile) on the acoustic depth rows,
+% matched by bin; NaN where the glider grid has no bin or no variable.
+y = nan(numel(z_top), numel(G.avg_profile_num_gd));
+if ~isfield(G, name), return, end
+x = G.(name);
+gd = G.glider_depth(:);
+dz = z_bot(1) - z_top(1);
+r = floor((gd - z_top(1)) / dz) + 1;      % works for bins labelled 2.5, 7.5, ... or 0.5, 5.5, ...
+if abs(median(diff(gd)) - dz) > 1e-6
+    warning('Glider grid bin size (%g m) differs from the acoustic bins (%g m); %s left as NaN.', ...
+        median(diff(gd)), dz, name);
+    return
+end
+ok = r >= 1 & r <= numel(z_top);
+y(r(ok), :) = x(ok, :);
+end
 
-
-% nasc67_int = nansum(clean_67(2:201,3:end)); % is this only to 200m? AMC 2/11/20
-% nasc67_int(nasc67_int==0) = NaN; % amc 2/2/22 could also be an issue with schools
-% gm2_67 = nasc67_int*CF.ans(2,2);
-% mean_gm2_67 = nanmean(gm2_67);
-% biomass67 = (mean_gm2_67*3.3e+9)/1.0e+6 % check area of BS 2/11/20
-% 
-% nasc38_int = nansum(clean_38(2:201,3:end));
-% nasc38_int(nasc38_int==0) = NaN; % amc 2/2/22 could also be an issue with schools
-% gm2_38 = nasc38_int*CF(1);
-% mean_gm2_38 = nanmean(gm2_38);
-% biomass38 = (mean_gm2_38*3.3e+9)/1.0e+6
-% 
-% nasc125_int = nansum(clean_125(2:201,3:end));
-% nasc125_int(nasc125_int==0) = NaN; % amc 2/2/22 could also be an issue with schools
-% gm2_125 = nasc125_int*CF.ans(3,2);
-% mean_gm2_125 = nanmean(gm2_125);
-% biomass125 = (mean_gm2_125*3.3e+9)/1.0e+6
-
-
-%%
-% Figure 2 - Scatter plot of density biomass of the  kHz acoustics
-% requires m_map https://www.eoas.ubc.ca/~rich/map.html
-% gshhs data: found https://www.ngdc.noaa.gov/mgg/shorelines/data/gshhs/
-figure(2)
-m_proj('lambert','longitudes',[-62 -56.5],'latitudes',[-64 -62])
-m_grid('box','on','xtick',16)
-m_tbase('contour',[-500 -1000 -3000],'edgecolor','k')
-%m_plot(bs_locs(:,1) ,bs_locs(:,2),'k') 
-m_gshhs_h('patch',[.7 .7 .7],'edgecolor','k')
-m_scatter(gridded_glider_abc.avg_lon_gd(3:end),gridded_glider_abc.avg_lat_gd(3:end),sqrt(gm2)+0.00001,'filled')
-m_plot(gridded_glider_abc.avg_lon_gd, gridded_glider_abc.avg_lat_gd)
-colorcet('BWG')
-title('Integrated biomass (g m-2) -- kHz')
-
-%%
-% Figure 3 -Scatter plot of density biomass of the 67 kHz acoustics
-
-% figure(3) 
-% m_proj('lambert','longitudes',[-62 -56.5],'latitudes',[-64 -62])
-% m_grid('box','on','xtick',16)
-% m_tbase('contour',[-500 -1000 -3000],'edgecolor','k')
-% %m_plot(bs_locs(:,1) ,bs_locs(:,2),'r')
-% m_gshhs_h('patch',[.7 .7 .7],'edgecolor','k')
-% m_scatter(gridded_glider_abc.avg_lon_gd(3:end), gridded_glider_abc.avg_lat_gd(3:end),sqrt(gm2_67)+0.00001,'filled')
-% m_plot(gridded_glider_abc.avg_lon_gd, gridded_glider_abc.avg_lat_gd)
-% colorcet('BWG')
-% title('Integrated biomass (g m-2) -- 67 kHz')
-% 
-% %%
-% % Figure 4 -Scatter plot of density biomass of the 125 kHz acoustics
-% 
-% figure(4) 
-% 
-% m_proj('lambert','longitudes',[-62 -56.5],'latitudes',[-64 -62])
-% m_grid('box','on','xtick',16)
-% m_tbase('contour',[-500 -1000 -3000],'edgecolor','k')
-% %m_plot(bs_locs(:,1) ,bs_locs(:,2),'r')
-% m_gshhs_h('patch',[.7 .7 .7],'edgecolor','k')
-% m_scatter(gridded_glider_abc.avg_lon_gd(3:end), gridded_glider_abc.avg_lat_gd(3:end),sqrt(gm2_125)+0.00001,'filled')
-% m_plot(gridded_glider_abc.avg_lon_gd, gridded_glider_abc.avg_lat_gd)
-% colorcet('BWG')
-% title('Integrated biomass (g m-2) --125 kHz')
- 
-%%
-% Figure 10 - Temperature and Salinity plot with g/m2 67 kHz plot and TS
-% plot with log Chl a
-figure (10)
-%TS Plot
-subplot(1,2,1)
-scatter(gridded_glider_abc.glider_salinity(:),gridded_glider_abc.glider_temperature(:),6,log10(clean(:)*CF),'filled') 
-colorcet('BWG')
-f = colorbar
-f.Label.String =' gm (m-2) -- 67 kHz'
-%caxis([0 0.1])
-ylabel('Temperature (C)')
-xlabel('Salinity')
-
-subplot(1,2,2)
-scatter(gridded_glider_abc.glider_salinity(:),gridded_glider_abc.glider_temperature(:),6,log10(gridded_glider_abc.glider_chlorophyll(:)),'filled')
-colorcet('BWG')
-f = colorbar
-f.Label.String =' Log10 chlorophyll-a'
-ylabel('Temperature (C)')
-xlabel('Salinity')
-
-%%
-% Figure 11 - Log 67 kHz density vs chl a, chl a vs temp, 
-figure(11)
-subplot(2,2,1)
-plot((sum(gridded_glider_abc.glider_chlorophyll(1:101,:),"omitnan")),log10(sum((clean(6:201,:)*(CF)),"omitnan")),'.') % 8/15/23 AMC why 6:201?
-ylabel('gm (m-2) --  kHz')
-xlabel('Chlorophyll-a')
-
-subplot(2,2,2)
-plot((mean(gridded_glider_abc.glider_temperature(1:101,:),"omitnan")),mean(gridded_glider_abc.glider_chlorophyll(1:101,:),"omitnan"),'.')
-ylabel('Chlorophyll-a')
-xlabel('Temperature')
-
-subplot(2,2,3)
-plot((mean(gridded_glider_abc.glider_temperature(1:101,:),"omitnan")),log10(sum((clean(6:201,:)*CF),"omitnan")),'.')
-ylabel('gm (m-2) --  kHz')
-xlabel('Temperature')
-
-subplot(2,2,4)
-plot((mean(gridded_glider_abc.glider_salinity(1:101,:),"omitnan")),log10(sum((clean(6:201,:)*CF),"omitnan")),'.')
-ylabel('gm (m-2) --  kHz')
-xlabel('Salinity')
-
-%%
-% Figure 14 - glider track comparison of first and second times of CS
-% survey
-% figure(14)
-% m_proj('lambert','longitudes',[-62 -56.5],'latitudes',[-64 -62])
-% m_grid('box','on','xtick',16)
-% m_tbase('contour',[-500 -1000 -3000],'edgecolor','k')
-% m_gshhs_h('patch',[.7 .7 .7],'edgecolor','k')
-% m_plot(gridded_AMLR01_AZFP_ABC.avg_lon_gd(1:400), gridded_AMLR01_AZFP_ABC.avg_lat_gd(1:400),'k')
-% hold on
-% m_plot(gridded_AMLR01_AZFP_ABC.avg_lon_gd(445:1000), gridded_AMLR01_AZFP_ABC.avg_lat_gd(445:1000),'r')
-
-%%
-%first survey of Cape Shirreff biomass calculations
-
-% gm2_67_surv_02_1=nasc67_int(1:400)*CF(2);
-% mean_gm2_67_surv_02_1=nanmean(gm2_67_surv_02_1)
-% biomass67_surv_02_1=(mean_gm2_67_surv_02_1*3.3e+9)/1.0e+6
-% 
-% 
-% gm2_125_surv_02_1=nasc125_int(1:400)*CF(3);
-% mean_gm2_125_sur_02_1=nanmean(gm2_125_surv_02_1)
-% biomass125_surv_02_1=(mean_gm2_125_sur_02_1*3.3e+9)/1.0e+6
-% 
-% 
-% gm2_38_surv_02_1=nasc38_int(1:400)*CF(1);
-% mean_gm2_38_surv_02_1=nanmean(gm2_38_surv_02_1)
-% biomass38_surv_02_1=(mean_gm2_38_surv_02_1*3.34e+9)/1.0e+6
-
-%%
-%Second pass through CS biomass calculations
-
-% gm2_67_surv2_02=nasc67_int(445:1000)*CF(2);
-% mean_gm2_67_surv2_02=nanmean(gm2_67_surv2_02)
-% biomass67_surv2_02=(mean_gm2_67_surv2_02*3.3e+9)/1.0e+6
-% 
-% 
-% gm2_125_surv2_02=nasc125_int(445:1000)*CF(3);
-% mean_gm2_125_surv2_02=nanmean(gm2_125_surv2_02)
-% biomass125_surv2_02=(mean_gm2_125_surv2_02*3.3e+9)/1.0e+6
-% 
-% 
-% gm2_38_surv2_02=nasc38_int(445:1000)*CF(1);
-% mean_gm2_38_surv2_02=nanmean(gm2_38_surv2_02)
-% biomass38_surv2_02=(mean_gm2_38_surv2_02*3.3e+9)/1.0e+6
-
-%%
-% Figure 15 -
-figure(15)
-% All the profiles
-subplot(3,1,1)
-ax(1) = pcolor([1:684],-1*gridded_glider_abc.zbins_gd,log10(clean))
-shading flat
-
-title (' kHz ABC South Area All profiles')
-xlabel('Profile number')
-ylabel('Depth 1m bins')
-colorbar('Ticks',[-16:4:-4])
-f = colorbar
-f.Label.String =' log10 ABC'
-
-% Just the first 300 profiles
-subplot(3, 1,2)
-ax(2) = pcolor([1:300],-1*gridded_glider_abc.zbins_gd,log10(clean(:,1:300)))
-shading flat
-colorcet('BWRA')
-title (' kHz ABC South Area 300 profiles')
-xlabel('Profile number')
-ylabel('Depth 1m bins')
-colorbar('Ticks',[-16:4:-4])
-f = colorbar;
-f.Label.String =' log10 ABC'
-
-
-subplot(3, 1,3)
-ax(3) = pcolor([150:300],-1*gridded_glider_abc.zbins_gd,log10(clean(:,150:300)))
-shading flat
-colorcet('BWRA')
-title (' kHz ABC South Area 150 profiles')
-xlabel('Profile number')
-ylabel('Depth 1m bins')
-colorbar('Ticks',[-16:4:-4])
-f = colorbar
-f.Label.String =' log10 ABC'
-
-
-%% Make a couple of plots of the means by time of day
-
-dates = datevec(gridded_glider_abc.avg_time_gd);
-
-[mn_dly_67, sem_dly_67, gnames_dly_67 ]=grpstats(log10(nansum((clean(6:201,:)*CF))),dates(:,4), {'mean', 'sem','gname'});
-
-[mn_dly_chl, sem_dly_chl, gnames_dly_67 ]=grpstats(nanmean(gridded_glider_abc.glider_chlorophyll(1:100,:)),dates(:,4), {'mean', 'sem','gname'});
-
-figure(14)
-plot([0:23], mn_dly_chl)
-xlabel('Hr of day')
-ylabel('log10 biomass g m^-^2')
-
-
+function [m, se] = hourly(hr, v)
+hr = hr(:); v = v(:);
+ok = isfinite(v) & hr >= 1 & hr <= 24;
+n = accumarray(hr(ok), 1, [24 1]);
+s = accumarray(hr(ok), v(ok), [24 1]);
+s2 = accumarray(hr(ok), v(ok).^2, [24 1]);
+m = s ./ n;
+sd = sqrt(max(s2 ./ n - m.^2, 0) .* n ./ max(n - 1, 1));
+se = sd ./ sqrt(n);
+m(n == 0) = NaN; se(n == 0) = NaN;
+end
