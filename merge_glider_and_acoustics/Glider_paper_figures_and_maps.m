@@ -11,10 +11,10 @@
 %
 % Biomass method: Jolly, G.M. and Hampton, I. 1990. A stratified random
 % transect design for acoustic surveys of fish stocks. Canadian Journal of
-% Fisheries and Aquatic Sciences, 47: 1282-1291. Note: Jolly and Hampton use
-% transects as sampling units (length-weighted transect means, variance
-% between transects within strata); this script averages dives, so group
-% dives into transects/strata to follow that method exactly.
+% Fisheries and Aquatic Sciences, 47: 1282-1291. Dives are grouped into
+% transects (define_transects: N-S lines; E-W connecting legs left out) and
+% the stratum mean and variance come from length-weighted transect means
+% (jolly_hampton). The per-dive mean is also printed for comparison.
 %
 % Optional: m_map (https://www.eoas.ubc.ca/~rich/map.html) with GSHHS and
 % ETOPO for the map in Figure 3; it is skipped if m_map is not on the path.
@@ -34,7 +34,12 @@ acoustic_units = 'ABC';   % 'ABC' (sa, m2 m-2) or 'NASC' (sA, m2 nmi-2); the CF 
 z_int_max  = 250;         % integrate from the surface to this depth (m)
 chl_z_max  = 100;         % chlorophyll integrated/averaged over 0 to this depth (m)
 survey_area_m2 = 9.0e9;   % survey area for biomass (Bransfield 9.0e9; Cape Shirreff 3.3e9)
-zoom_profiles  = [];      % e.g. 150:300 for a close-up echogram in Figure 5; [] = none
+zoom_profiles  = [];      % e.g. 150:300 for a close-up echogram in Figure 6; [] = none
+% Transects for the Jolly and Hampton (1990) estimate (see define_transects).
+% Bransfield: N-S lines are transects, E-W connecting legs are left out.
+tr_opts = struct('line_bearing', 0, 'tolerance', 35, 'min_length_km', 10);
+% After checking the transect map, fix lines by hand if needed:
+% tr_opts.windows = [datenum(...) datenum(...); ...];   % one row per transect
 flab = sprintf('%g kHz', freq_khz);
 
 load(grid_file);          % gridded_glider_abc
@@ -110,6 +115,19 @@ biomass_t = mean_gm2 * survey_area_m2 / 1e6;
 fprintf(['%s, %s, 0-%g m: %d dives, mean %.2f g m-2 (SD %.2f, SE %.2f), ' ...
     'biomass %.0f t over %.2g km2\n'], deployment, flab, z_int_max, n_dives, ...
     mean_gm2, gm2_std, gm2_ste, biomass_t, survey_area_m2 / 1e6);
+
+%% Jolly and Hampton (1990): transects as sampling units, one stratum
+% The per-dive mean above weights every dive equally and its SE treats
+% dives as independent; this is the estimate to report.
+T  = define_transects(t_prof, lat_prof, lon_prof, tr_opts);   % map: check the lines
+JH = jolly_hampton(gm2, T.id, T.length_km);
+biomass_JH_t = JH.mean * survey_area_m2 / 1e6;
+fprintf(['Jolly & Hampton: %d transects, mean %.2f g m-2, SE %.2f, CV %.1f%%; ' ...
+    'biomass %.0f t (95%% CI +- %.0f t)\n'], JH.n_transects, JH.mean, JH.se, 100 * JH.cv, ...
+    biomass_JH_t, 1.96 * JH.se * survey_area_m2 / 1e6);
+disp(table((1:T.n)', cellstr(datestr(T.t_start, 'yyyy-mm-dd HH:MM')), ...
+    cellstr(datestr(T.t_end, 'yyyy-mm-dd HH:MM')), T.length_km, T.n_dives, ...
+    'VariableNames', {'transect', 'start_utc', 'end_utc', 'length_km', 'dives'}));
 
 %% Figure 1 - log10 ABC, all profiles
 figure(1); clf
