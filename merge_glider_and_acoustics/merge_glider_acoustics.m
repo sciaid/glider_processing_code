@@ -12,6 +12,8 @@ function [gridded, details] = merge_glider_acoustics(cfg)
 %   freqs        struct array with fields
 %                  khz  frequency in kHz (e.g. 67.5)
 %                  dir  folder of Echoview cell exports for that frequency
+%                  ecs  (optional) deployment .ecs used, written to the NetCDF
+%                  ev   (optional) EV file used, written to the NetCDF
 % Optional cfg fields (defaults)
 %   out_dir             folder for outputs (pwd)
 %   zbins               depth bin edges, m (0:5:1100); bin size must match
@@ -25,6 +27,10 @@ function [gridded, details] = merge_glider_acoustics(cfg)
 %   write_sv            also write mean Sv per bin to the NetCDF (true)
 %   save_mat            save gridded_<deployment>_ABC_<f>kHz.mat (true)
 %   plot                quick-look figures (false)
+%   instrument          'azfp' or 'echosounder' ([] = from the grid file's
+%                       esdglider global attributes)
+%   serial_number       echosounder serial ([] = from instrument_<key> in
+%                       the grid file)
 %
 % Outputs
 %   gridded   cell array, one gridded_glider_abc struct per frequency (the
@@ -83,7 +89,10 @@ end
 if cfg.write_nc
     [~, base] = fileparts(cfg.grid_nc);
     out_nc = fullfile(cfg.out_dir, [base '-acoustics.nc']);
-    append_nc_with_acoustics(cfg.grid_nc, out_nc, gridded, [cfg.freqs.khz], cfg.write_sv);
+    meta = struct('instrument', cfg.instrument, 'serial_number', cfg.serial_number, ...
+        'ecs', {get_opt(cfg.freqs, 'ecs')}, 'ev_file', {get_opt(cfg.freqs, 'ev')}, ...
+        'settings', rmfield(cfg, 'freqs'));
+    append_nc_with_acoustics(cfg.grid_nc, out_nc, gridded, [cfg.freqs.khz], cfg.write_sv, meta);
 end
 
 if cfg.plot
@@ -104,12 +113,12 @@ for k = 1:numel(req)
         error('merge_glider_acoustics:missing', 'cfg.%s is required.', req{k});
     end
 end
-if ~all(isfield(cfg.freqs, {'khz', 'dir'}))
-    error('merge_glider_acoustics:freqs', 'cfg.freqs needs fields khz and dir.');
+if ~all(isfield(cfg.freqs, {'khz', 'dir'})) || ~isempty(setdiff(fieldnames(cfg.freqs), {'khz','dir','ecs','ev'}))
+    error('merge_glider_acoustics:freqs', 'cfg.freqs needs fields khz and dir (optional: ecs, ev).');
 end
 def = struct('out_dir', pwd, 'zbins', 0:5:1100, 'max_gap_s', 60, 'min_cells', 2, ...
     'survey_window', [], 'bottom_check_depth', 400, 'write_nc', true, 'write_sv', true, ...
-    'save_mat', true, 'plot', false);
+    'save_mat', true, 'plot', false, 'instrument', [], 'serial_number', []);
 known = [req fieldnames(def)'];
 extra = setdiff(fieldnames(cfg), known);
 if ~isempty(extra)
@@ -126,4 +135,12 @@ for k = 1:numel(cfg.freqs)
 end
 if ~isfile(cfg.sci_nc),  error('merge_glider_acoustics:file', 'sci_nc not found: %s', cfg.sci_nc); end
 if ~isfile(cfg.grid_nc), error('merge_glider_acoustics:file', 'grid_nc not found: %s', cfg.grid_nc); end
+end
+
+function c = get_opt(freqs, name)
+% per-frequency optional field as a cell array ('' where missing)
+c = repmat({''}, 1, numel(freqs));
+if isfield(freqs, name)
+    for k = 1:numel(freqs), if ~isempty(freqs(k).(name)), c{k} = freqs(k).(name); end, end
+end
 end
