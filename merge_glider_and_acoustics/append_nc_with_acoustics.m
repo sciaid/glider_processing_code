@@ -1,4 +1,4 @@
-function out_nc = append_nc_with_acoustics(grid_nc, out_nc, gridded, freqs_khz, write_sv)
+function out_nc = append_nc_with_acoustics(grid_nc, out_nc, gridded, freqs_khz, write_sv, meta)
 % APPEND_NC_WITH_ACOUSTICS  Add gridded acoustic variables to a COPY of the
 % esdglider/pyglider grid file (<deployment>_grid-delayed-5m.nc, glider
 % processed-L3), so glider science and acoustics share one profile x depth
@@ -11,6 +11,13 @@ function out_nc = append_nc_with_acoustics(grid_nc, out_nc, gridded, freqs_khz, 
 %   gridded    cell array of gridded_glider_abc structs (grid_glider_abc)
 %   freqs_khz  frequencies in kHz, e.g. [67.5 125]
 %   write_sv   also write mean Sv per bin (default true)
+%   meta       optional struct:
+%                instrument     'azfp' or 'echosounder' (esdglider names);
+%                               [] = taken from the file's global attributes
+%                serial_number  [] = taken from the file's instrument_<key>
+%                               global attribute (written by esdglider)
+%                ecs, ev_file   cell arrays, one per frequency
+%                settings       struct of processing settings
 %
 % Variables written per frequency f (name uses whole kHz, e.g. 67.5 -> 67):
 %   abc_<f>                ABC, m2 m-2, same dimensions as temperature
@@ -24,6 +31,10 @@ function out_nc = append_nc_with_acoustics(grid_nc, out_nc, gridded, freqs_khz, 
 % The acoustic bin size must equal the glider grid bin size.
 
 if nargin < 5 || isempty(write_sv), write_sv = true; end
+if nargin < 6 || isempty(meta), meta = struct(); end
+for fn = {'instrument','serial_number','ecs','ev_file','settings'}
+    if ~isfield(meta, fn{1}), meta.(fn{1}) = []; end
+end
 if isfile(out_nc)
     [~, a] = fileattrib(grid_nc); [~, b] = fileattrib(out_nc);
     if strcmpi(a.Name, b.Name)
@@ -49,6 +60,28 @@ ddep  = find(strcmp(dims, 'depth'), 1);
 if isempty(dprof) || isempty(ddep)
     error('Could not find the profile and depth dimensions of temperature.');
 end
+
+% instrument and serial number, from esdglider's global attributes if not given
+ga = info.Attributes;
+gnames = {};
+if ~isempty(ga), gnames = {ga.Name}; end
+if isempty(meta.instrument)
+    if any(strcmp(gnames, 'instrument_azfp')), meta.instrument = 'azfp';
+    elseif any(strcmp(gnames, 'instrument_echosounder')), meta.instrument = 'echosounder';
+    end
+end
+instr_key = '';
+if ~isempty(meta.instrument), instr_key = ['instrument_' meta.instrument]; end
+if isempty(meta.serial_number) && ~isempty(instr_key) && any(strcmp(gnames, instr_key))
+    tok = regexp(char(ncreadatt(out_nc, '/', instr_key)), 'serial_number[''"]?\s*[:=]\s*[''"]?([^''",}\s]+)', 'tokens', 'once');
+    if ~isempty(tok), meta.serial_number = tok{1}; end
+end
+if isempty(meta.serial_number)
+    warning('No echosounder serial number found in %s or given; set cfg.serial_number.', grid_nc);
+    meta.serial_number = 'unknown';
+end
+if isnumeric(meta.serial_number), meta.serial_number = num2str(meta.serial_number); end
+if isempty(instr_key), instr_key = 'instrument_echosounder'; end
 
 % glider depth bin index
 dz = median(diff(gdepth));
@@ -86,8 +119,11 @@ for f = 1:numel(gridded)
     end
 
     dimspec = {dims{1}, lens(1), dims{2}, lens(2)};
-    common = {'frequency', khz, 'frequency_units', 'kHz', 'instrument', 'instrument_echosounder', ...
-              'source', 'Echoview cell export, 5 m bins, averaged per glider dive profile'};
+    common = {'frequency', khz, 'frequency_units', 'kHz', 'instrument', instr_key, ...
+              'instrument_serial_number', meta.serial_number, ...
+              'source', sprintf('Echoview cell export, %g m bins, averaged per glider dive profile', dz)};
+    if numel(meta.ecs) >= f && ~isempty(meta.ecs{f}),         common = [common, {'calibration_file', meta.ecs{f}}]; end
+    if numel(meta.ev_file) >= f && ~isempty(meta.ev_file{f}), common = [common, {'echoview_file', meta.ev_file{f}}]; end
 
     write_var(out_nc, ['abc_' lab], dimspec, abc, [{'units', 'm2 m-2', ...
         'long_name', sprintf('area backscattering coefficient at %g kHz', khz), ...
@@ -107,6 +143,12 @@ ni = ncinfo(out_nc);
 ga = ni.Attributes;
 if ~isempty(ga) && any(strcmp({ga.Name}, 'history'))
     hist = ncreadatt(out_nc, '/', 'history');
+end
+if ~isempty(meta.settings)
+    st = meta.settings;
+    ncwriteatt(out_nc, '/', 'acoustic_processing', sprintf( ...
+        'merge_glider_acoustics.m; max_gap_s=%g; min_cells=%g; bottom_check_depth=%g m; survey_window=%s; run %s', ...
+        st.max_gap_s, st.min_cells, st.bottom_check_depth, mat2str(st.survey_window), datestr(now, 31)));
 end
 ncwriteatt(out_nc, '/', 'history', sprintf('%s\n%s: acoustic variables added by append_nc_with_acoustics.m from %s', ...
     hist, datestr(now, 31), grid_nc));
