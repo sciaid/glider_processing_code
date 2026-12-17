@@ -12,7 +12,8 @@
 % Biomass method: Jolly, G.M. and Hampton, I. 1990. A stratified random
 % transect design for acoustic surveys of fish stocks. Canadian Journal of
 % Fisheries and Aquatic Sciences, 47: 1282-1291. Dives are grouped into
-% transects (define_transects: N-S lines; E-W connecting legs left out) and
+% transects (define_transects: NW-SE lines across Bransfield Strait;
+% connecting legs left out) and
 % the stratum mean and variance come from length-weighted transect means
 % (jolly_hampton). The per-dive mean is also printed for comparison.
 %
@@ -36,8 +37,10 @@ chl_z_max  = 100;         % chlorophyll integrated/averaged over 0 to this depth
 survey_area_m2 = 9.0e9;   % survey area for biomass (Bransfield 9.0e9; Cape Shirreff 3.3e9)
 zoom_profiles  = [];      % e.g. 150:300 for a close-up echogram in Figure 6; [] = none
 % Transects for the Jolly and Hampton (1990) estimate (see define_transects).
-% Bransfield: N-S lines are transects, E-W connecting legs are left out.
-tr_opts = struct('line_bearing', 0, 'tolerance', 35, 'min_length_km', 10);
+% Bransfield: the NW-SE lines across the strait are transects; the
+% connecting legs along the strait are left out. line_bearing [] = estimated
+% from the track (printed); set it (e.g. -40) if the estimate is off.
+tr_opts = struct('line_bearing', [], 'tolerance', 35, 'min_length_km', 10);
 % After checking the transect map, fix lines by hand if needed:
 % tr_opts.windows = [datenum(...) datenum(...); ...];   % one row per transect
 flab = sprintf('%g kHz', freq_khz);

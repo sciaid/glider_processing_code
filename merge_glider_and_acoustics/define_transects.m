@@ -1,7 +1,7 @@
 function T = define_transects(time, lat, lon, opts)
 % DEFINE_TRANSECTS  Split glider dives into transect lines for a Jolly and
 % Hampton (1990) estimate: runs of dives along the main line direction
-% (north-south by default) are transects; connecting legs (east-west) and
+% (estimated from the track, or given) are transects; connecting legs (east-west) and
 % turns are left out.
 %
 % T = define_transects(time, lat, lon)
@@ -10,7 +10,10 @@ function T = define_transects(time, lat, lon, opts)
 % time, lat, lon  one value per dive (gridded_glider_abc.avg_time_gd,
 %                 avg_lat_gd, avg_lon_gd)
 % opts fields (defaults)
-%   line_bearing  bearing of the transect lines, degrees true (0 = N-S)
+%   line_bearing  bearing of the transect lines, degrees true (0 = N-S,
+%                 -45 = NW-SE). [] (default) = estimated from the track as
+%                 the direction the glider covered the most distance in;
+%                 the value used is printed and returned in T.line_bearing
 %   tolerance     a dive's course within this many degrees of the line
 %                 bearing (either way along it) counts as on a line (35)
 %   smooth        course from positions this many dives either side (3),
@@ -31,7 +34,7 @@ function T = define_transects(time, lat, lon, opts)
 % Each pass along a line is its own transect, including repeat passes of
 % the same line on later days.
 
-def = struct('line_bearing', 0, 'tolerance', 35, 'smooth', 3, 'min_length_km', 10, ...
+def = struct('line_bearing', [], 'tolerance', 35, 'smooth', 3, 'min_length_km', 10, ...
     'windows', [], 'plot', true);
 if nargin < 4, opts = struct(); end
 fn = fieldnames(opts);
@@ -60,6 +63,13 @@ else
     s = opts.smooth;
     i1 = max((1:n)' - s, 1); i2 = min((1:n)' + s, n);
     crs = atan2d(x(i2) - x(i1), y(i2) - y(i1));          % degrees from north
+    if isempty(opts.line_bearing)
+        % main axis: distance-weighted mean of doubled course angles, so
+        % that outbound and return legs (180 deg apart) add up
+        g = isfinite(crs) & step > 0;
+        a = sum(step(g) .* exp(2i * deg2rad(crs(g))));
+        opts.line_bearing = rad2deg(angle(a)) / 2;       % -90..90
+    end
     d = mod(crs - opts.line_bearing + 180, 360) - 180;   % -180..180 from the line
     on = ok & (abs(d) <= opts.tolerance | abs(d) >= 180 - opts.tolerance);
     dirn = sign(cosd(d));                                % +1 along the bearing, -1 back
@@ -86,6 +96,7 @@ u = unique(id(id > 0));
 
 T.id = id;
 T.n = numel(u);
+T.line_bearing = opts.line_bearing;
 T.length_km = zeros(T.n, 1); T.t_start = zeros(T.n, 1); T.t_end = zeros(T.n, 1); T.n_dives = zeros(T.n, 1);
 for j = 1:T.n
     m = find(id == j);
@@ -93,6 +104,10 @@ for j = 1:T.n
     T.t_start(j) = time(m(1)); T.t_end(j) = time(m(end)); T.n_dives(j) = numel(m);
 end
 T.windows = [T.t_start T.t_end];
+if isempty(opts.windows)
+    fprintf('[define_transects] line bearing %.0f deg (%s), tolerance +-%g deg\n', ...
+        T.line_bearing, axis_name(T.line_bearing), opts.tolerance);
+end
 fprintf('[define_transects] %d transects, %.0f km in total; %d of %d dives on transects\n', ...
     T.n, sum(T.length_km), nnz(id), n);
 
@@ -110,4 +125,10 @@ if opts.plot
     xlabel('Longitude'); ylabel('Latitude');
     title(sprintf('%d transects (grey: connecting legs, turns and short runs, not used)', T.n));
 end
+end
+
+function s = axis_name(b)
+b = mod(b, 180);                       % 0..180, axis only
+names = {'N-S', 'NNE-SSW', 'NE-SW', 'ENE-WSW', 'E-W', 'ESE-WNW', 'SE-NW', 'SSE-NNW', 'N-S'};
+s = names{round(b / 22.5) + 1};
 end
