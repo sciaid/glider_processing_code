@@ -32,4 +32,10 @@ cfg.out_dir = 'C:\data\amlr08-20260415\acoustics';
 % cfg.survey_window = [datenum(2026,4,20,0,0,0) datenum(2026,5,30,0,0,0)];
 cfg.plot = true;   % echogram + map to check positions
 
-[gridded, details] = merge_glider_acoustics(cfg);
+% dB-difference histogram, Sv(high) - Sv(low), per 5 m bin of each Echoview
+% interval, 0-250 m, both Sv > -80 dB (on by default with two frequencies).
+% With three frequencies set the pair. Add the krill window once chosen.
+% cfg.dsv_pair  = [125 67.5];
+% cfg.db_window = [lo hi];
+
+[gridded, details, dsv] = merge_glider_acoustics(cfg);
