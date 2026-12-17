@@ -16,7 +16,7 @@ Merges Echoview ABC cell exports with pyglider/esdglider glider data, and conver
 
    It then writes `<deployment>_grid-delayed-5m-acoustics.nc` (`append_nc_with_acoustics`). This is a copy of the glider L3 grid with `abc_<f>`, `sv_<f>` and `num_pings_profile_<f>` added on the same profile × 5 m grid. Each variable's `frequency` attribute holds the exact value (67.5). Profiles are matched by profile number and depths by bin index, so the copy works whether the grid labels bins 2.5, 7.5, … or 0.5, 5.5, …. The original grid file is never changed. The function's second output returns intermediate results for checking.
 5. **Conversion factors.** `CFS = calculate_cf_glider(LF_file, 'ABC', {'Copa'})` in `../conversion_factors/`, then `save('CF_Copa_<season>.mat', 'CFS')`. This step can be done at any point.
-6. **`Glider_paper_figures_and_maps.m`.** Set the deployment, `out_dir` (the run file's `cfg.out_dir`), the frequency, the CF file and its LFD column, and the survey area. It integrates 0–250 m, converts to g m⁻² and biomass, and draws the figures. Dives with no acoustic data are NaN (not 0 g m⁻²). It stops if the CF units don't match `acoustic_units`.
+6. **`Glider_paper_figures_and_maps.m`.** Set the deployment, `out_dir` (the run file's `cfg.out_dir`), the frequency, the CF file and its LFD column, and the survey area. It integrates 0–250 m, converts to g m⁻² and biomass, and draws the figures. Dives with no acoustic data are NaN (not 0 g m⁻²). It no longer removes deep spikes; use `glider_qc` and Echoview for that. It stops if the CF units don't match `acoustic_units`.
 7. **`BOOSTRP_SPATIAL_GLIDER_ESTIMATES.m`.** Means per 0.2° × 0.1° grid node, to reduce the effect of repeat sampling.
 
 ## Folders

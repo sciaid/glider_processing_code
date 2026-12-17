@@ -25,8 +25,6 @@ cf_file    = 'C:\data\krill_lengths\CF_Copa_2025_26.mat'; % from calculate_cf_gl
 cf_column  = 'Copa';      % LFD column of the CFS table to use
 acoustic_units = 'ABC';   % 'ABC' (sa, m2 m-2) or 'NASC' (sA, m2 nmi-2); the CF must be for the same quantity
 z_int_max  = 250;         % integrate from the surface to this depth (m)
-z_spike    = 245;         % ABC > spike_max in bins deeper than this (m) are set to NaN
-spike_max  = 1.0e-07;     % deep-spike threshold, in ABC units
 chl_z_max  = 100;         % chlorophyll integrated/averaged over 0 to this depth (m)
 survey_area_m2 = 9.0e9;   % survey area for biomass (Bransfield 9.0e9; Cape Shirreff 3.3e9)
 zoom_profiles  = [];      % e.g. 150:300 for a close-up echogram in Figure 5; [] = none
@@ -42,7 +40,6 @@ z_top = G.zbins_gd(1:nrow);   z_top = z_top(:);
 z_bot = G.zbins_gd(2:nrow+1); z_bot = z_bot(:);
 z_mid = (z_top + z_bot) / 2;
 int_rows   = z_bot <= z_int_max;   % rows fully within 0 to z_int_max
-spike_rows = z_top >= z_spike;
 chl_rows   = z_bot <= chl_z_max;
 nprof = size(G.ABC, 2);
 prof_x = 1:nprof;
@@ -50,11 +47,12 @@ t_prof   = G.avg_time_gd(:)';           % per-profile time, lat, lon as rows
 lat_prof = G.avg_lat_gd(:)';
 lon_prof = G.avg_lon_gd(:)';
 
-%% remove deep data spikes
+%% bad data
+% Spikes, missed bottom and surface bubbles are found with glider_qc and
+% excluded in Echoview (Bad Data regions), then the merge is re-run, so
+% no ABC is removed here. (The old deep-spike filter, ABC > 1e-7 below
+% 245 m, is replaced by glider_qc.)
 clean = G.ABC;
-x = clean(spike_rows, :);
-x(x > spike_max) = NaN;
-clean(spike_rows, :) = x;
 
 %% glider variables on the acoustic depth rows
 % grid_glider_abc stores glider_<var> as glider-depth x profile; the glider
