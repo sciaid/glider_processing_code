@@ -29,8 +29,8 @@ function [gridded, details] = merge_glider_acoustics(cfg)
 %   plot                quick-look figures (false)
 %   instrument          'azfp' or 'echosounder' ([] = from the grid file's
 %                       esdglider global attributes)
-%   serial_number       echosounder serial ([] = from instrument_<key> in
-%                       the grid file)
+%   serial_number       echosounder serial ([] = from the instrument_<key>
+%                       variable esdglider writes, in the grid or sci file)
 %
 % Outputs
 %   gridded   cell array, one gridded_glider_abc struct per frequency (the
@@ -91,7 +91,7 @@ if cfg.write_nc
     out_nc = fullfile(cfg.out_dir, [base '-acoustics.nc']);
     meta = struct('instrument', cfg.instrument, 'serial_number', cfg.serial_number, ...
         'ecs', {get_opt(cfg.freqs, 'ecs')}, 'ev_file', {get_opt(cfg.freqs, 'ev')}, ...
-        'settings', rmfield(cfg, 'freqs'));
+        'settings', rmfield(cfg, 'freqs'), 'search_files', {{cfg.sci_nc}});
     append_nc_with_acoustics(cfg.grid_nc, out_nc, gridded, [cfg.freqs.khz], cfg.write_sv, meta);
 end
 

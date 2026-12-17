@@ -14,8 +14,9 @@ function out_nc = append_nc_with_acoustics(grid_nc, out_nc, gridded, freqs_khz, 
 %   meta       optional struct:
 %                instrument     'azfp' or 'echosounder' (esdglider names);
 %                               [] = taken from the file's global attributes
-%                serial_number  [] = taken from the file's instrument_<key>
-%                               global attribute (written by esdglider)
+%                serial_number  [] = taken from the instrument_<key> variable
+%                               (or global attribute) written by esdglider
+%                search_files   other files to search for it, e.g. {sci_nc}
 %                ecs, ev_file   cell arrays, one per frequency
 %                settings       struct of processing settings
 %
@@ -32,7 +33,7 @@ function out_nc = append_nc_with_acoustics(grid_nc, out_nc, gridded, freqs_khz, 
 
 if nargin < 5 || isempty(write_sv), write_sv = true; end
 if nargin < 6 || isempty(meta), meta = struct(); end
-for fn = {'instrument','serial_number','ecs','ev_file','settings'}
+for fn = {'instrument','serial_number','ecs','ev_file','settings','search_files'}
     if ~isfield(meta, fn{1}), meta.(fn{1}) = []; end
 end
 if isfile(out_nc)
@@ -61,21 +62,23 @@ if isempty(dprof) || isempty(ddep)
     error('Could not find the profile and depth dimensions of temperature.');
 end
 
-% instrument and serial number, from esdglider's global attributes if not given
-ga = info.Attributes;
-gnames = {};
-if ~isempty(ga), gnames = {ga.Name}; end
-if isempty(meta.instrument)
-    if any(strcmp(gnames, 'instrument_azfp')), meta.instrument = 'azfp';
-    elseif any(strcmp(gnames, 'instrument_echosounder')), meta.instrument = 'echosounder';
+% instrument and serial number, if not given: esdglider/pyglider write
+% instrument_<key> as a variable whose attributes include serial_number (as
+% on the IOOS glider DAC); some files carry it as a global attribute. Look in
+% the grid copy, then in meta.search_files (e.g. the sci time series).
+files = [{out_nc}, meta.search_files];
+keys = {'azfp', 'echosounder'};
+if ~isempty(meta.instrument), keys = {meta.instrument}; end
+for fi = 1:numel(files)
+    if ~isempty(meta.serial_number) && ~isempty(meta.instrument), break; end
+    [k, sn] = find_instrument(files{fi}, keys);
+    if ~isempty(k)
+        if isempty(meta.instrument), meta.instrument = k; end
+        if isempty(meta.serial_number), meta.serial_number = sn; end
     end
 end
 instr_key = '';
 if ~isempty(meta.instrument), instr_key = ['instrument_' meta.instrument]; end
-if isempty(meta.serial_number) && ~isempty(instr_key) && any(strcmp(gnames, instr_key))
-    tok = regexp(char(ncreadatt(out_nc, '/', instr_key)), 'serial_number[''"]?\s*[:=]\s*[''"]?([^''",}\s]+)', 'tokens', 'once');
-    if ~isempty(tok), meta.serial_number = tok{1}; end
-end
 if isempty(meta.serial_number)
     warning('No echosounder serial number found in %s or given; set cfg.serial_number.', grid_nc);
     meta.serial_number = 'unknown';
@@ -159,5 +162,35 @@ nccreate(fn, name, 'Dimensions', dimspec, 'Datatype', 'double', 'FillValue', NaN
 ncwrite(fn, name, x);
 for k = 1:2:numel(atts)
     ncwriteatt(fn, name, atts{k}, atts{k+1});
+end
+end
+
+function [key, sn] = find_instrument(fn, keys)
+% first instrument_<key> found as a variable (serial_number attribute) or as
+% a global attribute (string containing serial_number)
+key = ''; sn = '';
+ni = ncinfo(fn);
+vn = {ni.Variables.Name};
+gn = {};
+if ~isempty(ni.Attributes), gn = {ni.Attributes.Name}; end
+for k = 1:numel(keys)
+    name = ['instrument_' keys{k}];
+    iv = find(strcmp(vn, name), 1);
+    if ~isempty(iv)
+        key = keys{k};
+        at = ni.Variables(iv).Attributes;
+        if ~isempty(at)
+            ia = find(strcmp({at.Name}, 'serial_number'), 1);
+            if ~isempty(ia), sn = at(ia).Value; end
+        end
+    elseif any(strcmp(gn, name))
+        key = keys{k};
+        tok = regexp(char(ncreadatt(fn, '/', name)), 'serial_number[''"]?\s*[:=]\s*[''"]?([^''",}\s]+)', 'tokens', 'once');
+        if ~isempty(tok), sn = tok{1}; end
+    end
+    if ~isempty(key)
+        if isnumeric(sn), sn = num2str(sn); end
+        return
+    end
 end
 end
