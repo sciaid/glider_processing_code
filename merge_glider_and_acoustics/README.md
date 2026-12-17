@@ -6,7 +6,8 @@ Merges Echoview ABC cell exports with pyglider/esdglider glider data, and conver
 
 1. **Echoview.** Export ABC by cells, 5 m × 5 m, one folder per frequency. Use the pitch window and dive regions from the glider template.
 2. **esdglider.** Produces `<deployment>-delayed-sci.nc` (glider processed-L1) and `<deployment>_grid-delayed-5m.nc` (glider processed-L3).
-3. **`merge_glider_acoustics(cfg)`.** Copy `run_merge_example.m` for each deployment (for example `run_amlr08_20260415.m`), fill in the deployment, the two NetCDF files and the frequencies, and run it. The copy is your record of the run. Use `cfg.freqs = struct('khz', {67.5, 125}, 'dir', {...})` for the AZFP, or `{70, 120}` for the Nortek. For each frequency it:
+3. **Survey window (optional).** If the deployment includes transits to or from the survey area, run `pick_survey_window(cfg.sci_nc)`. It shows the track map coloured by time above latitude and longitude against time. Click the survey start and end on one of the time panels, check the red section on the map, accept, and paste the printed `cfg.survey_window = ...` line into the deployment's run file.
+4. **`merge_glider_acoustics(cfg)`.** Copy `run_merge_example.m` for each deployment (for example `run_amlr08_20260415.m`), fill in the deployment, the two NetCDF files and the frequencies, and run it. The copy is your record of the run. Use `cfg.freqs = struct('khz', {67.5, 125}, 'dir', {...})` for the AZFP, or `{70, 120}` for the Nortek. For each frequency it:
    - reads and filters the Echoview .csv files (`f_merge_acoustic_abc`);
    - bins each Echoview interval by depth (`bin_echoview_cells`);
    - assigns intervals to glider dives and averages them per profile (`cells_to_profiles`);
@@ -14,9 +15,9 @@ Merges Echoview ABC cell exports with pyglider/esdglider glider data, and conver
    - saves `gridded_<deployment>_ABC_<f>kHz.mat`, with `f` in whole kHz (67.5 becomes 67).
 
    It then writes `<deployment>_grid-delayed-5m-acoustics.nc` (`append_nc_with_acoustics`). This is a copy of the glider L3 grid with `abc_<f>`, `sv_<f>` and `num_pings_profile_<f>` added on the same profile × 5 m grid. Each variable's `frequency` attribute holds the exact value (67.5). Profiles are matched by profile number and depths by bin index, so the copy works whether the grid labels bins 2.5, 7.5, … or 0.5, 5.5, …. The original grid file is never changed. The function's second output returns intermediate results for checking.
-4. **Conversion factors.** `Step10/calculate_cf_glider_NASC.m` in [krill-sdwba-conversion-factors](https://github.com/sciaid/krill-sdwba-conversion-factors) takes `units`, either `'ABC'` (the default) or `'NASC'`.
-5. **`Glider_paper_figures_and_maps.m`.** Integrates 0–250 m and converts to g m⁻² and biomass. It stops if the conversion factor doesn't match `acoustic_units`.
-6. **`BOOSTRP_SPATIAL_GLIDER_ESTIMATES.m`.** Means per 0.2° × 0.1° grid node, to reduce the effect of repeat sampling.
+5. **Conversion factors.** `Step10/calculate_cf_glider_NASC.m` in [krill-sdwba-conversion-factors](https://github.com/sciaid/krill-sdwba-conversion-factors) takes `units`, either `'ABC'` (the default) or `'NASC'`.
+6. **`Glider_paper_figures_and_maps.m`.** Integrates 0–250 m and converts to g m⁻² and biomass. It stops if the conversion factor doesn't match `acoustic_units`.
+7. **`BOOSTRP_SPATIAL_GLIDER_ESTIMATES.m`.** Means per 0.2° × 0.1° grid node, to reduce the effect of repeat sampling.
 
 ## Folders
 
