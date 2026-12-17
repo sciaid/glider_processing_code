@@ -24,7 +24,12 @@ cfg.ev_file = 'ABC_amlr08-20260415_AZFP55139.EV';
 
 cfg.out_dir = 'C:\data\amlr08-20260415\acoustics';
 % Optional (defaults shown in merge_glider_acoustics.m):
-% cfg.max_gap_s = 60;  cfg.survey_window = [datenum(2026,4,20) datenum(2026,5,30)];
+% cfg.max_gap_s = 60;
+
+% Survey window, to drop the transits to and from the survey area. Pick it
+% once on the track with pick_survey_window(cfg.sci_nc), then paste the
+% line it prints here:
+% cfg.survey_window = [datenum(2026,4,20,0,0,0) datenum(2026,5,30,0,0,0)];
 cfg.plot = true;   % echogram + map to check positions
 
 [gridded, details] = merge_glider_acoustics(cfg);
