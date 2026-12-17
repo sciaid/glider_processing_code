@@ -14,8 +14,8 @@ cfg.freqs = struct('khz', {67.5, 125}, ...
                    'ecs', {'amlr08-20260415_AZFP55139_cal20260301.ecs', ...
                            'amlr08-20260415_AZFP55139_cal20260301.ecs'}, ...
                    'ev',  {'ABC_amlr08-20260415_AZFP55139.EV', 'ABC_amlr08-20260415_AZFP55139.EV'});
-% instrument and serial_number are read from the esdglider grid file's
-% global attributes; set them only if that fails:
+% instrument and serial_number are read from esdglider's instrument_azfp /
+% instrument_echosounder variable (grid or sci file); set them only if that fails:
 % cfg.instrument = 'azfp';  cfg.serial_number = '55139';
 % Nortek
 % cfg.freqs = struct('khz', {70, 120}, 'dir', {'...\70kHz', '...\120kHz'});
