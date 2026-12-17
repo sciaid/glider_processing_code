@@ -23,6 +23,16 @@ Merges Echoview ABC cell exports with pyglider/esdglider glider data, and conver
 - `third_party/`: colorcet, nearestpoint, nearxy, binit. Each keeps its original licence and author.
 - `archive/`: the scripts this pipeline replaced (including the old `run`-style load/merge scripts), kept for reference. They are not on the path.
 
+## Quality check
+
+`glider_qc(acoustics_nc, opts)` replaces `Glider_QC.m` (now in `archive/`). It reads the `-acoustics.nc` file and lists suspect Sv cells for checking in Echoview. It removes nothing: exclude bad data in the EV file with Bad Data regions and re-run the merge. There are three checks:
+
+- **bottom**: the deepest valid bins of each dive are flagged when they are more than 10 dB above the bins just above them. esdglider gives no seabed depth, so the end of each dive is used instead.
+- **surface**: in the top 50 m, a run of cells more than 10 dB above that depth's deployment median, starting at the shallowest valid bin and joined to the surface, which is how bubble plumes look. If you set `opts.db_window` (for example the krill window for Sv(125) − Sv(67.5)), each cell is labelled `krill?` (inside the window) or `bubbles?` (outside).
+- **high**: any other cell above the 99th percentile of its depth bin.
+
+It prints counts, plots an echogram with the flags for each frequency, and writes the list with `opts.out_csv`. All thresholds are options.
+
 ## Changes from the 2023–2025 scripts (12/2026)
 
 - **Speed.** Binning and profile averaging are vectorised (`accumarray` and a sparse indicator matrix). On a synthetic test they gave identical ABC to `eview_2_matlab` + the profile loop and ran about 500× faster. The old readme quotes about 8 hours for a 90-day deployment.
