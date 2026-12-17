@@ -17,7 +17,7 @@ function out_nc = append_nc_with_acoustics(grid_nc, out_nc, gridded, freqs_khz, 
 %                serial_number  [] = taken from the instrument_<key> variable
 %                               (or global attribute) written by esdglider
 %                search_files   other files to search for it, e.g. {sci_nc}
-%                ecs, ev_file   cell arrays, one per frequency
+%                ecs, ev_file   .ecs and EV file names (one each, all frequencies)
 %                settings       struct of processing settings
 %
 % Variables written per frequency f (name uses whole kHz, e.g. 67.5 -> 67):
@@ -125,8 +125,8 @@ for f = 1:numel(gridded)
     common = {'frequency', khz, 'frequency_units', 'kHz', 'instrument', instr_key, ...
               'instrument_serial_number', meta.serial_number, ...
               'source', sprintf('Echoview cell export, %g m bins, averaged per glider dive profile', dz)};
-    if numel(meta.ecs) >= f && ~isempty(meta.ecs{f}),         common = [common, {'calibration_file', meta.ecs{f}}]; end
-    if numel(meta.ev_file) >= f && ~isempty(meta.ev_file{f}), common = [common, {'echoview_file', meta.ev_file{f}}]; end
+    if ~isempty(meta.ecs),     common = [common, {'calibration_file', meta.ecs}]; end
+    if ~isempty(meta.ev_file), common = [common, {'echoview_file', meta.ev_file}]; end
 
     write_var(out_nc, ['abc_' lab], dimspec, abc, [{'units', 'm2 m-2', ...
         'long_name', sprintf('area backscattering coefficient at %g kHz', khz), ...
