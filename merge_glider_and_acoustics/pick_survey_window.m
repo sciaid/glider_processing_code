@@ -9,7 +9,7 @@ function win = pick_survey_window(sci_nc, win)
 % win     [start end] datenum, for cfg.survey_window in merge_glider_acoustics
 %
 % The figure has three panels:
-%   top     track map, points coloured by time (dark = early, light = late)
+%   top     track map, points colored by time (dark = early, light = late)
 %   middle  latitude against time
 %   bottom  longitude against time
 % Click the survey START and then the survey END on the latitude or

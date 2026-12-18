@@ -123,7 +123,7 @@ if opts.plot
     end
     set(gca, 'DataAspectRatio', [1, cosd(lat0), 1]); grid on
     xlabel('Longitude'); ylabel('Latitude');
-    title(sprintf('%d transects (grey: connecting legs, turns and short runs, not used)', T.n));
+    title(sprintf('%d transects (gray: connecting legs, turns and short runs, not used)', T.n));
 end
 end
 

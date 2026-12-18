@@ -228,7 +228,7 @@ if exist('m_proj', 'file')
     title(['Integrated krill density (g m^{-2}), ' flab])
 end
 
-%% Figure 4 - T-S coloured by density per depth bin, and by chlorophyll
+%% Figure 4 - T-S colored by density per depth bin, and by chlorophyll
 figure(4); clf
 subplot(1, 2, 1)
 scatter(sal(:), temp(:), 6, log10(clean(:) * CF), 'filled')
@@ -286,7 +286,7 @@ if ~isfield(G, name), return, end
 x = G.(name);
 gd = G.glider_depth(:);
 dz = z_bot(1) - z_top(1);
-r = floor((gd - z_top(1)) / dz) + 1;      % works for bins labelled 2.5, 7.5, ... or 0.5, 5.5, ...
+r = floor((gd - z_top(1)) / dz) + 1;      % works for bins labeled 2.5, 7.5, ... or 0.5, 5.5, ...
 if abs(median(diff(gd)) - dz) > 1e-6
     warning('Glider grid bin size (%g m) differs from the acoustic bins (%g m); %s left as NaN.', ...
         median(diff(gd)), dz, name);

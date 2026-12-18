@@ -24,7 +24,7 @@ function flags = glider_qc(acoustics_nc, opts)
 %            valid bin downward, i.e. joined to the surface like bubble
 %            plumes. Krill patches usually have water between them and the
 %            surface. If two frequencies are present and opts.db_window is
-%            set, each flagged cell is also labelled 'krill?' (dB
+%            set, each flagged cell is also labeled 'krill?' (dB
 %            difference inside the window) or 'bubbles?' (outside).
 %   high     Any other cell whose Sv is above the opts.high_pct percentile
 %            of all cells in the same depth bin (deployment-wide). Most

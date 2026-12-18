@@ -17,7 +17,7 @@ function [gridded, details, dsv] = merge_glider_acoustics(cfg)
 %   zbins               depth bin edges, m (0:5:1100); bin size must match
 %                       the Echoview cell height and the glider grid
 %   max_gap_s           max seconds from an Echoview interval to a glider
-%                       dive sample (60; Inf = old behaviour)
+%                       dive sample (60; Inf = old behavior)
 %   min_cells           min cells per Echoview interval (2)
 %   survey_window       [start end] datenum ([] = whole deployment)
 %   bottom_check_depth  m (400); see grid_glider_abc

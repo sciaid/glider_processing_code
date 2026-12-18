@@ -10,7 +10,7 @@ function P = cells_to_profiles(B, glider_time, glider_profile, max_gap_s, use_pr
 %   glider_profile  profile_index at those times
 %   max_gap_s       an interval is only assigned if a glider sample of an
 %                   accepted profile lies within this many seconds
-%                   (default 60; Inf reproduces the old behaviour)
+%                   (default 60; Inf reproduces the old behavior)
 %   use_profiles    function handle choosing which profile_index values to
 %                   use. Default: odd whole numbers (dives), as before.
 %

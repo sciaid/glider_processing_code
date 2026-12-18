@@ -16,7 +16,7 @@ function E = gridded_bootstrap(density, lat, lon, opts)
 %   seed            random seed, for repeatable CIs (1)
 %   plot            map of the cells (BOOSTRP_SPATIAL_GLIDER_ESTIMATES; m_map) (false)
 %
-% E.cells      [lon lat mean var n] per occupied cell (lon, lat = cell centre)
+% E.cells      [lon lat mean var n] per occupied cell (lon, lat = cell center)
 % E.dlon, E.dlat  cell size, degrees
 % E.n_cells, E.n_dives
 % E.mean       mean of the cell means (every cell weighted equally)
@@ -25,7 +25,7 @@ function E = gridded_bootstrap(density, lat, lon, opts)
 %              else the percentile interval; E.ci_method says which
 % E.se, E.cv   bootstrap SE and CV
 %
-% The CI treats cells as independent. Neighbouring cells along the track
+% The CI treats cells as independent. Neighboring cells along the track
 % can still be correlated, so it may be somewhat narrow.
 
 def = struct('llgrid', -62:0.2:-56.8, 'ltgrid', -64:0.1:-62, 'n_boot', 1000, 'seed', 1, 'plot', false);

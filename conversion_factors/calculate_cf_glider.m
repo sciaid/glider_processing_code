@@ -10,7 +10,7 @@ function CFS = calculate_cf_glider(LF, units, names)
 %
 % LF     LFD as a text file name or a numeric matrix. Column 1 is krill
 %        length (mm); each further column is one LFD (counts or
-%        proportions; each is normalised here, so either works). Any number
+%        proportions; each is normalized here, so either works). Any number
 %        of LFD columns, e.g. one for the Copacabana penguin diet LFD of a
 %        season, or three for the CCAMLR clusters (example file
 %        example_LFD_CCAMLR_clusters.txt). Lengths must be whole mm within
@@ -64,7 +64,7 @@ if numel(names) ~= nl
 end
 
 % TS table: T_TS rows are [38 120 200 67 70 74 82 91 99 108 120 125] kHz,
-% columns are krill_ls (mm). Row 4 is labelled 67 kHz in the source and is
+% columns are krill_ls (mm). Row 4 is labeled 67 kHz in the source and is
 % used for the AZFP 67.5 kHz channel, as in Step10.
 S = load(fullfile(fileparts(mfilename('fullpath')), 'TS_krill_length_values_alt_fin.mat'));
 rows = [1 4 5 6 7 8 9 10 11 12];
