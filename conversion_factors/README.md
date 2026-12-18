@@ -11,7 +11,7 @@ CF = CFS{CFS.freq == 67.5, 'Copa'};    % one value
 
 ## Files
 - `calculate_cf_glider.m`: CF = Σ p(L)·w(L) / Σ p(L)·σbs(f, L). Here w(L) = 2.236×10⁻³·L^3.314 mg (CCAMLR 2000) and σbs = 10^(TS/10). `units` is `'ABC'` (default) or `'NASC'`, with CF_NASC = CF_ABC / (4π·1852²). It replaces Step10's `calculate_cf_glider.m` and `calculate_cf_glider_NASC.m`, and gives the same numbers.
-- `TS_krill_length_values_alt_fin.mat`: SDWBA TS by length, 10–65 mm in 1 mm steps (`krill_ls`), and by frequency (`T_TS`). Sound speed is fixed at 1456 m s⁻¹. The row labelled 67 kHz is used for 67.5 kHz.
+- `TS_krill_length_values_alt_fin.mat`: SDWBA TS by length, 10–65 mm in 1 mm steps (`krill_ls`), and by frequency (`T_TS`). Sound speed is fixed at 1456 m s⁻¹. The row labeled 67 kHz is used for 67.5 kHz.
 - `example_LFD_CCAMLR_clusters.txt`: an example LFD with three CCAMLR clusters (West, EI, South).
 
 The TS table was made with the SDWBA code in [krill-sdwba-conversion-factors](https://github.com/sciaid/krill-sdwba-conversion-factors) (Steps 4–9). Rebuild the table there if the model settings change.

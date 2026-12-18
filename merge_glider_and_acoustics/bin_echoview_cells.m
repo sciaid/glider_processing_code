@@ -62,7 +62,7 @@ s_sv  = accumarray([iz(sv_ok) it(sv_ok)], sv_lin(sv_ok), sz);
 abc = s_abc ./ n;  abc(n == 0) = NaN;
 svm = s_sv ./ n_sv; svm(n_sv == 0) = NaN;
 
-% intervals with too few cells (old behaviour: < 2 cells -> NaN column)
+% intervals with too few cells (old behavior: < 2 cells -> NaN column)
 n_int = accumarray(it, 1, [nT 1]);
 few = n_int' < min_cells;
 abc(:, few) = NaN;

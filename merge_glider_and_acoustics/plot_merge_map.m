@@ -6,8 +6,8 @@ function plot_merge_map(G, track_lat, track_lon, ttl)
 %   track_lat, track_lon  glider science time series positions (full track)
 %   ttl        title
 %
-% Shows the glider track (grey), each acoustic profile's mean Echoview
-% position (circles, coloured by log10 ABC integrated 0-250 m), and the
+% Shows the glider track (gray), each acoustic profile's mean Echoview
+% position (circles, colored by log10 ABC integrated 0-250 m), and the
 % matched glider grid profile position (black dots, joined to the acoustic
 % position by a line). Long joining lines mean an acoustic profile was
 % matched to a glider profile somewhere else. Prints the distances.
@@ -54,6 +54,6 @@ else
     xlabel('Longitude'); ylabel('Latitude'); axis equal
 end
 cb = colorbar; ylabel(cb, 'log10 ABC, 0-250 m');
-title(sprintf('%s: track (grey), acoustic profiles (o), glider profiles (.)', ttl), 'Interpreter', 'none');
+title(sprintf('%s: track (gray), acoustic profiles (o), glider profiles (.)', ttl), 'Interpreter', 'none');
 hold off
 end

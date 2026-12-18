@@ -28,7 +28,7 @@ function out_nc = append_nc_with_acoustics(grid_nc, out_nc, gridded, freqs_khz, 
 %
 % Matching: profiles by exact profile number; depth by bin index, computed
 % from the bin size, so it works whether the grid labels bins at their
-% centre (2.5, 7.5, ...) or at top + 0.5 m (0.5, 5.5, ..., older pyglider).
+% center (2.5, 7.5, ...) or at top + 0.5 m (0.5, 5.5, ..., older pyglider).
 % The acoustic bin size must equal the glider grid bin size.
 
 if nargin < 5 || isempty(write_sv), write_sv = true; end
