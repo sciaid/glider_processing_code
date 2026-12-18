@@ -39,7 +39,7 @@ chl_z_max  = 100;         % chlorophyll integrated/averaged over 0 to this depth
 % Survey stratum for biomass: a .csv of the polygon corners (two columns,
 % lon and lat, decimal degrees, one vertex per row, no header), kept with
 % the season's products so the area is traceable and the same each year.
-stratum_file   = '';      % e.g. 'C:\data\strata\bransfield_stratum.csv'
+stratum_file   = '';      % e.g. 'strata/AMLR_South_Bransfield_approx_Reiss2008.csv' (approximate, see file header)
 survey_area_m2 = 9.0e9;   % used only when stratum_file is '' (Bransfield 9.0e9; Cape Shirreff 3.3e9; source to document)
 zoom_profiles  = [];      % e.g. 150:300 for a close-up echogram in Figure 6; [] = none
 % Transects for the Jolly and Hampton (1990) estimate (see define_transects).
