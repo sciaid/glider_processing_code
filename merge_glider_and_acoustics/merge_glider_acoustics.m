@@ -40,7 +40,9 @@ function [gridded, details, dsv] = merge_glider_acoustics(cfg)
 %                       frequencies when there are exactly two)
 %   dsv_min_sv          both Sv above this, dB (-80)
 %   dsv_zmax            bins shallower than this, m (250)
-%   db_window           [min max] dB krill window drawn on the histogram ([])
+%   db_window           [min max] dB krill window drawn on the histogram
+%                       ([] = krill_db_window(dsv_pair): -3.4 to 8.98 dB for
+%                       125-67.5 kHz; 120-70 kHz is a placeholder)
 %
 % Outputs
 %   gridded   cell array, one gridded_glider_abc struct per frequency (the
@@ -114,8 +116,10 @@ if cfg.dsv_hist && nf >= 2
         if isempty(ih) || isempty(il)
             error('merge_glider_acoustics:dsv', 'cfg.dsv_pair %s is not in cfg.freqs.', mat2str(pair));
         end
+        win = cfg.db_window;
+        if isempty(win), win = krill_db_window(pair); end   % Reiss et al. 2021 for 125-67.5 kHz
         dsv = dsv_histogram(details(ih).B, details(il).B, pair, struct('min_sv', cfg.dsv_min_sv, ...
-            'zmax', cfg.dsv_zmax, 'window', cfg.db_window, 't_window', cfg.survey_window, ...
+            'zmax', cfg.dsv_zmax, 'window', win, 't_window', cfg.survey_window, ...
             'plot', true, 'title', cfg.deployment));
         if cfg.save_mat
             save(fullfile(cfg.out_dir, sprintf('dsv_%s_%s-%skHz.mat', cfg.deployment, ...

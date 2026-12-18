@@ -34,7 +34,10 @@ cfg.plot = true;   % echogram + map to check positions
 
 % dB-difference histogram, Sv(high) - Sv(low), per 5 m bin of each Echoview
 % interval, 0-250 m, both Sv > -80 dB (on by default with two frequencies).
-% With three frequencies set the pair. Add the krill window once chosen.
+% With three frequencies set the pair. The krill window drawn on it comes
+% from krill_db_window: -3.4 to 8.98 dB for 125-67.5 kHz (Reiss et al.
+% 2021); 120-70 kHz is a placeholder there until defined. Override only to
+% explore another window.
 % cfg.dsv_pair  = [125 67.5];
 % cfg.db_window = [lo hi];
 
