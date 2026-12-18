@@ -16,7 +16,8 @@ function E = gridded_bootstrap(density, lat, lon, opts)
 %   seed            random seed, for repeatable CIs (1)
 %   plot            map of the cells (BOOSTRP_SPATIAL_GLIDER_ESTIMATES; m_map) (false)
 %
-% E.cells      [lon lat mean var n] per occupied cell
+% E.cells      [lon lat mean var n] per occupied cell (lon, lat = cell centre)
+% E.dlon, E.dlat  cell size, degrees
 % E.n_cells, E.n_dives
 % E.mean       mean of the cell means (every cell weighted equally)
 % E.boot_mean  mean of the bootstrap means (close to E.mean)
@@ -38,6 +39,8 @@ cells = BOOSTRP_SPATIAL_GLIDER_ESTIMATES(lat(:), lon(:), density(:), double(opts
 m = cells(:, 3);
 nc = numel(m);
 E.cells = cells;
+E.dlon = opts.llgrid(2) - opts.llgrid(1);
+E.dlat = opts.ltgrid(2) - opts.ltgrid(1);
 E.n_cells = nc;
 E.n_dives = sum(cells(:, 5));
 E.mean = mean(m);

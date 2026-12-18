@@ -36,7 +36,11 @@ cf_column  = 'Copa';      % LFD column of the CFS table to use
 acoustic_units = 'ABC';   % 'ABC' (sa, m2 m-2) or 'NASC' (sA, m2 nmi-2); the CF must be for the same quantity
 z_int_max  = 250;         % integrate from the surface to this depth (m)
 chl_z_max  = 100;         % chlorophyll integrated/averaged over 0 to this depth (m)
-survey_area_m2 = 9.0e9;   % survey area for biomass (Bransfield 9.0e9; Cape Shirreff 3.3e9)
+% Survey stratum for biomass: a .csv of the polygon corners (two columns,
+% lon and lat, decimal degrees, one vertex per row, no header), kept with
+% the season's products so the area is traceable and the same each year.
+stratum_file   = '';      % e.g. 'C:\data\strata\bransfield_stratum.csv'
+survey_area_m2 = 9.0e9;   % used only when stratum_file is '' (Bransfield 9.0e9; Cape Shirreff 3.3e9; source to document)
 zoom_profiles  = [];      % e.g. 150:300 for a close-up echogram in Figure 6; [] = none
 % Transects for the Jolly and Hampton (1990) estimate (see define_transects).
 % Bransfield: the NW-SE lines across the strait are transects; the
@@ -107,6 +111,16 @@ switch upper(acoustic_units)
 end
 fprintf('CF = %.4g g m-2 per %s at %s (%s)\n', CF, upper(acoustic_units), flab, cf_column);
 
+%% survey stratum and its area
+if ~isempty(stratum_file)
+    stratum = load(stratum_file);              % [lon lat]
+    survey_area_m2 = polygon_area_m2(stratum(:, 1), stratum(:, 2));
+    fprintf('Stratum %s: %.0f km2\n', stratum_file, survey_area_m2 / 1e6);
+else
+    stratum = [];
+    warning('No stratum_file: using the fixed survey_area_m2 = %.3g m2.', survey_area_m2);
+end
+
 %% density and biomass
 A = clean(int_rows, :);
 abc_int = sum(A, 1, 'omitnan');            % surface to z_int_max
@@ -140,6 +154,51 @@ GB = gridded_bootstrap(gm2, lat_prof, lon_prof, struct('n_boot', 1000, 'seed', 1
 fprintf(['Gridded bootstrap: %d cells (%d dives), mean %.2f g m-2, 95%% CI %.2f-%.2f (%s), ' ...
     'CV %.1f%%; biomass %.0f t (CI %.0f-%.0f t)\n'], GB.n_cells, GB.n_dives, GB.mean, GB.ci, ...
     GB.ci_method, 100 * GB.cv, GB.mean * survey_area_m2 / 1e6, GB.ci * survey_area_m2 / 1e6);
+
+%% Coverage of the stratum (a check, not used in the biomass)
+% Biomass = mean density x stratum area, so it assumes the sampled water
+% represents the whole stratum. These numbers show how much of it was sampled.
+R = 6371007.2;
+cl = GB.cells(:, 1); ct = GB.cells(:, 2);
+cell_m2 = R^2 * deg2rad(GB.dlon) * abs(sind(ct + GB.dlat / 2) - sind(ct - GB.dlat / 2));
+on_tr = T.id > 0 & isfinite(lat_prof(:)) & isfinite(lon_prof(:));
+hull_m2 = NaN; hk = [];
+if nnz(on_tr) >= 3
+    hx = lon_prof(on_tr); hy = lat_prof(on_tr);
+    try   % fails if all transect dives lie on one straight line
+        hk = convhull(hx(:), hy(:));
+        hull_m2 = polygon_area_m2(hx(hk), hy(hk));
+    catch
+        hk = [];
+    end
+end
+if ~isempty(stratum)
+    in_dive = inpolygon(lon_prof, lat_prof, stratum(:, 1), stratum(:, 2));
+    in_cell = inpolygon(cl, ct, stratum(:, 1), stratum(:, 2));
+    fprintf(['Coverage: %d of %d dives inside the stratum; %d grid cells sampled inside it ' ...
+        '(%.0f km2, %.0f%% of the stratum); transect hull %.0f km2 (%.0f%%)\n'], ...
+        nnz(in_dive & isfinite(gm2)), nnz(isfinite(gm2)), nnz(in_cell), sum(cell_m2(in_cell)) / 1e6, ...
+        100 * sum(cell_m2(in_cell)) / survey_area_m2, hull_m2 / 1e6, 100 * hull_m2 / survey_area_m2);
+else
+    fprintf(['Coverage: %d grid cells sampled (%.0f km2, %.0f%% of survey_area_m2); ' ...
+        'transect hull %.0f km2 (%.0f%%)\n'], numel(cl), sum(cell_m2) / 1e6, ...
+        100 * sum(cell_m2) / survey_area_m2, hull_m2 / 1e6, 100 * hull_m2 / survey_area_m2);
+end
+
+%% Figure 8 - stratum, sampled cells and transect hull
+figure(8); clf; hold on
+for k = 1:numel(cl)
+    rectangle('Position', [cl(k) - GB.dlon / 2, ct(k) - GB.dlat / 2, GB.dlon, GB.dlat], ...
+        'FaceColor', [0.85 0.9 1], 'EdgeColor', [0.6 0.7 0.9]);
+end
+plot(lon_prof, lat_prof, 'k.', 'MarkerSize', 3);
+if ~isempty(hk), plot(hx(hk), hy(hk), 'b-', 'LineWidth', 1); end
+if ~isempty(stratum)
+    plot(stratum([1:end 1], 1), stratum([1:end 1], 2), 'r-', 'LineWidth', 1.5);
+end
+set(gca, 'DataAspectRatio', [1, cosd(mean(lat_prof, 'omitnan')), 1]); grid on
+xlabel('Longitude'); ylabel('Latitude');
+title('Stratum (red), sampled grid cells (blue squares), transect hull (blue line)')
 
 %% Figure 1 - log10 ABC, all profiles
 figure(1); clf
