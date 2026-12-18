@@ -31,10 +31,14 @@ cfg.out_dir = 'C:\data\amlr08-20260415\acoustics';
 % line it prints here:
 % cfg.survey_window = [datenum(2026,4,20,0,0,0) datenum(2026,5,30,0,0,0)];
 cfg.plot = true;   % echogram + map to check positions
+% cfg.sv_floor = -80;   % default: cells with Sv_mean < -80 dB -> ABC 0 (Reiss et al. 2021)
 
 % dB-difference histogram, Sv(high) - Sv(low), per 5 m bin of each Echoview
 % interval, 0-250 m, both Sv > -80 dB (on by default with two frequencies).
-% With three frequencies set the pair. Add the krill window once chosen.
+% With three frequencies set the pair. The krill window drawn on it comes
+% from krill_db_window: -3.4 to 8.98 dB for 125-67.5 kHz (Reiss et al.
+% 2021); 120-70 kHz is a placeholder there until defined. Override only to
+% explore another window.
 % cfg.dsv_pair  = [125 67.5];
 % cfg.db_window = [lo hi];
 

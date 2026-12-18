@@ -1,9 +1,9 @@
-function out = bin_echoview_cells(t_cell, depth, abc_cell, sv_cell, lat, lon, edges, min_cells)
+function out = bin_echoview_cells(t_cell, depth, abc_cell, sv_cell, lat, lon, edges, min_cells, sv_floor)
 % BIN_ECHOVIEW_CELLS  Put Echoview cell exports onto a fixed depth grid,
 % one column per Echoview interval (unique cell time). Replaces
 % eview_2_matlab.m + binit.m with a single accumarray pass.
 %
-% out = bin_echoview_cells(t_cell, depth, abc_cell, sv_cell, lat, lon, edges, min_cells)
+% out = bin_echoview_cells(t_cell, depth, abc_cell, sv_cell, lat, lon, edges, min_cells, sv_floor)
 %
 %   t_cell    cell start time (datenum), one per exported cell
 %   depth     cell mean depth (m)
@@ -13,6 +13,11 @@ function out = bin_echoview_cells(t_cell, depth, abc_cell, sv_cell, lat, lon, ed
 %   edges     depth bin edges (m), e.g. 0:5:1100
 %   min_cells intervals with fewer cells than this are left NaN (default 2,
 %             as in eview_2_matlab.m)
+%   sv_floor  cells whose Sv_mean is below this (dB) are set to zero
+%             backscatter (ABC = 0, sv = 0), as Reiss et al. (2021) set MVBS
+%             < -80 dB to zero. Default -80; [] or -Inf turns it off. If the
+%             same threshold is already applied in Echoview this changes
+%             nothing.
 %
 %   out.t       1 x nT  interval times, sorted
 %   out.abc     nZ x nT mean ABC per depth bin (NaN where no cells)
@@ -26,6 +31,8 @@ function out = bin_echoview_cells(t_cell, depth, abc_cell, sv_cell, lat, lon, ed
 % -999 with real Sv inside a bin.
 
 if nargin < 8 || isempty(min_cells), min_cells = 2; end
+if nargin < 9, sv_floor = -80; end
+if isempty(sv_floor), sv_floor = -Inf; end
 
 t_cell = t_cell(:); depth = depth(:); abc_cell = abc_cell(:);
 sv_cell = sv_cell(:); lat = lat(:); lon = lon(:); edges = edges(:)';
@@ -38,8 +45,12 @@ nZ = numel(edges) - 1;
 iz = discretize_left(depth, edges);
 ok = ~isnan(iz) & ~isnan(abc_cell);
 
+% MVBS floor: cells below sv_floor count as no backscatter
+low = sv_cell > -999 & sv_cell < sv_floor;
+abc_cell(low & ~isnan(abc_cell)) = 0;
+
 sv_lin = 10.^(sv_cell/10);
-sv_lin(sv_cell <= -999) = 0;            % empty cell: no backscatter
+sv_lin(sv_cell <= -999 | low) = 0;      % empty or below floor: no backscatter
 sv_ok = ok & ~isnan(sv_lin);
 
 sz = [nZ nT];
@@ -64,6 +75,8 @@ out.n = n;
 out.lat = (accumarray(it, lat, [nT 1]) ./ n_int)';
 out.lon = (accumarray(it, lon, [nT 1]) ./ n_int)';
 out.edges = edges;
+out.sv_floor = sv_floor;
+out.n_below_floor = nnz(low & ok);
 end
 
 function iz = discretize_left(x, edges)

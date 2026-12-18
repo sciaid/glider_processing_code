@@ -38,7 +38,10 @@ function flags = glider_qc(acoustics_nc, opts)
 %   surface_jump_db 10      dB above the depth-bin median to count as high
 %   high_pct        99      percentile per depth bin defining "high"
 %   db_window       []      [min max] dB, Sv(high f) - Sv(low f) for krill;
-%                           [] = no krill/bubble label (dB diff still listed)
+%                           [] = krill_db_window of the two frequencies
+%                           (-3.4 to 8.98 dB for 125-67.5 kHz, Reiss et
+%                           al. 2021; 120-70 kHz is a placeholder, so no
+%                           krill/bubble label until it is set)
 %   survey_window   []      [start end] datenum; [] = all profiles
 %   out_csv         ''      write the flags to this .csv
 %   plot            true    echogram of each frequency with the flags
@@ -104,7 +107,10 @@ end
 
 % dB difference, high minus low frequency
 dSV = [];
-if nf >= 2, dSV = SV{end} - SV{1}; end
+if nf >= 2
+    dSV = SV{end} - SV{1};
+    if isempty(opts.db_window), opts.db_window = krill_db_window([khz(end) khz(1)]); end
+end
 
 % ---- checks -------------------------------------------------------------
 flags = struct('check', {}, 'freq_khz', {}, 'profile', {}, 'time', {}, ...

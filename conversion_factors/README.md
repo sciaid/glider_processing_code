@@ -19,3 +19,5 @@ The TS table was made with the SDWBA code in [krill-sdwba-conversion-factors](ht
 ## References
 - CCAMLR. 2010. Report of the Fifth Meeting of the Subgroup on Acoustic Survey and Analysis Methods (SG-ASAM-10/9).
 - Conti, S.G. and Demer, D.A. 2006. Improved parameterization of the SDWBA for estimating krill target strength. ICES Journal of Marine Science 63: 928–935.
+
+**TS table orientation.** The SDWBA TS values in `TS_krill_length_values_alt_fin.mat` use the same krill orientation distribution as Reiss et al. (2021), N(−20°, 28°) (SC-CAMLR 2010); confirmed by Anthony on 2026-12-18.
