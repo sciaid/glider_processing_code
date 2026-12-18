@@ -1,0 +1,15 @@
+% Glider Bransfield Strait sub-stratum, v01 (2026-12-18). Area about 13,070 km2 (polygon_area_m2).
+% Rectangle aligned with the strait, defined by rule:
+%   NW side  = NW edge of the AMLR South stratum (Reiss et al. 2008 ICES JMS 65:497-508, Fig. 1;
+%              see AMLR_South_Bransfield_approx_Reiss2008.csv), -60.442,-62.865 to -57.365,-61.951.
+%   W side   = NW-SE line (perpendicular to the NW side) through the AMLR station off Deception Island (60.50W, 63.00S).
+%   E side   = perpendicular line at the 99.5th percentile of along-strait position of survey dives.
+%   S side   = parallel to the NW side at the 99.5th percentile of cross-strait distance of survey dives (72 km).
+% Survey dives = profiles inside the AMLR South stratum and east of the W side, from the 8 Bransfield
+% deployments 2018-2024 on sciaid/visualize-glider-data-site (amlr01-20181216, amlr03-20191206,
+% amlr01-20191216, amlr04-20221205, amlr06-20221205, amlr03-20231128, amlr04-20231128, amlr01-20241120).
+% Fixed for all seasons; do not refit to new deployments. Columns: lon, lat (decimal deg).
+-60.620,-62.918
+-57.649,-62.035
+-56.865,-62.579
+-59.836,-63.462

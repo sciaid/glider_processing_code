@@ -11,10 +11,13 @@
 %
 % Biomass method: Jolly, G.M. and Hampton, I. 1990. A stratified random
 % transect design for acoustic surveys of fish stocks. Canadian Journal of
-% Fisheries and Aquatic Sciences, 47: 1282-1291. Note: Jolly and Hampton use
-% transects as sampling units (length-weighted transect means, variance
-% between transects within strata); this script averages dives, so group
-% dives into transects/strata to follow that method exactly.
+% Fisheries and Aquatic Sciences, 47: 1282-1291. Dives are grouped into
+% transects (define_transects: NW-SE lines across Bransfield Strait;
+% connecting legs left out) and
+% the stratum mean and variance come from length-weighted transect means
+% (jolly_hampton). A second estimate, the gridded bootstrap of
+% WG-ASAM-2025-15 (gridded_bootstrap: dives averaged in 0.2 x 0.1 deg cells,
+% cell means bootstrapped), and the per-dive mean are printed beside it.
 %
 % Optional: m_map (https://www.eoas.ubc.ca/~rich/map.html) with GSHHS and
 % ETOPO for the map in Figure 3; it is skipped if m_map is not on the path.
@@ -33,8 +36,19 @@ cf_column  = 'Copa';      % LFD column of the CFS table to use
 acoustic_units = 'ABC';   % 'ABC' (sa, m2 m-2) or 'NASC' (sA, m2 nmi-2); the CF must be for the same quantity
 z_int_max  = 250;         % integrate from the surface to this depth (m)
 chl_z_max  = 100;         % chlorophyll integrated/averaged over 0 to this depth (m)
-survey_area_m2 = 9.0e9;   % survey area for biomass (Bransfield 9.0e9; Cape Shirreff 3.3e9)
-zoom_profiles  = [];      % e.g. 150:300 for a close-up echogram in Figure 5; [] = none
+% Survey stratum for biomass: a .csv of the polygon corners (two columns,
+% lon and lat, decimal degrees, one vertex per row, no header), kept with
+% the season's products so the area is traceable and the same each year.
+stratum_file   = fullfile(fileparts(mfilename('fullpath')), 'strata', 'Glider_Bransfield_substratum_v01.csv'); % glider sub-stratum, ~13,070 km2 (see file header); '' = use survey_area_m2
+survey_area_m2 = 9.0e9;   % used only when stratum_file is '' (Bransfield 9.0e9; Cape Shirreff 3.3e9; source to document)
+zoom_profiles  = [];      % e.g. 150:300 for a close-up echogram in Figure 6; [] = none
+% Transects for the Jolly and Hampton (1990) estimate (see define_transects).
+% Bransfield: the NW-SE lines across the strait are transects; the
+% connecting legs along the strait are left out. line_bearing [] = estimated
+% from the track (printed); set it (e.g. -40) if the estimate is off.
+tr_opts = struct('line_bearing', [], 'tolerance', 35, 'min_length_km', 10);
+% After checking the transect map, fix lines by hand if needed:
+% tr_opts.windows = [datenum(...) datenum(...); ...];   % one row per transect
 flab = sprintf('%g kHz', freq_khz);
 
 load(grid_file);          % gridded_glider_abc
@@ -97,6 +111,16 @@ switch upper(acoustic_units)
 end
 fprintf('CF = %.4g g m-2 per %s at %s (%s)\n', CF, upper(acoustic_units), flab, cf_column);
 
+%% survey stratum and its area
+if ~isempty(stratum_file)
+    stratum = load(stratum_file);              % [lon lat]
+    survey_area_m2 = polygon_area_m2(stratum(:, 1), stratum(:, 2));
+    fprintf('Stratum %s: %.0f km2\n', stratum_file, survey_area_m2 / 1e6);
+else
+    stratum = [];
+    warning('No stratum_file: using the fixed survey_area_m2 = %.3g m2.', survey_area_m2);
+end
+
 %% density and biomass
 A = clean(int_rows, :);
 abc_int = sum(A, 1, 'omitnan');            % surface to z_int_max
@@ -110,6 +134,71 @@ biomass_t = mean_gm2 * survey_area_m2 / 1e6;
 fprintf(['%s, %s, 0-%g m: %d dives, mean %.2f g m-2 (SD %.2f, SE %.2f), ' ...
     'biomass %.0f t over %.2g km2\n'], deployment, flab, z_int_max, n_dives, ...
     mean_gm2, gm2_std, gm2_ste, biomass_t, survey_area_m2 / 1e6);
+
+%% Jolly and Hampton (1990): transects as sampling units, one stratum
+% The per-dive mean above weights every dive equally and its SE treats
+% dives as independent. Report this and/or the gridded bootstrap below.
+T  = define_transects(t_prof, lat_prof, lon_prof, tr_opts);   % map: check the lines
+JH = jolly_hampton(gm2, T.id, T.length_km);
+biomass_JH_t = JH.mean * survey_area_m2 / 1e6;
+fprintf(['Jolly & Hampton: %d transects, mean %.2f g m-2, SE %.2f, CV %.1f%%; ' ...
+    'biomass %.0f t (95%% CI +- %.0f t)\n'], JH.n_transects, JH.mean, JH.se, 100 * JH.cv, ...
+    biomass_JH_t, 1.96 * JH.se * survey_area_m2 / 1e6);
+disp(table((1:T.n)', cellstr(datestr(T.t_start, 'yyyy-mm-dd HH:MM')), ...
+    cellstr(datestr(T.t_end, 'yyyy-mm-dd HH:MM')), T.length_km, T.n_dives, ...
+    'VariableNames', {'transect', 'start_utc', 'end_utc', 'length_km', 'dives'}));
+
+%% Gridded bootstrap (WG-ASAM-2025-15): dives averaged in 0.2 x 0.1 deg
+% cells, cell means bootstrapped, so oversampled areas do not dominate
+GB = gridded_bootstrap(gm2, lat_prof, lon_prof, struct('n_boot', 1000, 'seed', 1));
+fprintf(['Gridded bootstrap: %d cells (%d dives), mean %.2f g m-2, 95%% CI %.2f-%.2f (%s), ' ...
+    'CV %.1f%%; biomass %.0f t (CI %.0f-%.0f t)\n'], GB.n_cells, GB.n_dives, GB.mean, GB.ci, ...
+    GB.ci_method, 100 * GB.cv, GB.mean * survey_area_m2 / 1e6, GB.ci * survey_area_m2 / 1e6);
+
+%% Coverage of the stratum (a check, not used in the biomass)
+% Biomass = mean density x stratum area, so it assumes the sampled water
+% represents the whole stratum. These numbers show how much of it was sampled.
+R = 6371007.2;
+cl = GB.cells(:, 1); ct = GB.cells(:, 2);
+cell_m2 = R^2 * deg2rad(GB.dlon) * abs(sind(ct + GB.dlat / 2) - sind(ct - GB.dlat / 2));
+on_tr = T.id > 0 & isfinite(lat_prof(:)) & isfinite(lon_prof(:));
+hull_m2 = NaN; hk = [];
+if nnz(on_tr) >= 3
+    hx = lon_prof(on_tr); hy = lat_prof(on_tr);
+    try   % fails if all transect dives lie on one straight line
+        hk = convhull(hx(:), hy(:));
+        hull_m2 = polygon_area_m2(hx(hk), hy(hk));
+    catch
+        hk = [];
+    end
+end
+if ~isempty(stratum)
+    in_dive = inpolygon(lon_prof, lat_prof, stratum(:, 1), stratum(:, 2));
+    in_cell = inpolygon(cl, ct, stratum(:, 1), stratum(:, 2));
+    fprintf(['Coverage: %d of %d dives inside the stratum; %d grid cells sampled inside it ' ...
+        '(%.0f km2, %.0f%% of the stratum); transect hull %.0f km2 (%.0f%%)\n'], ...
+        nnz(in_dive & isfinite(gm2)), nnz(isfinite(gm2)), nnz(in_cell), sum(cell_m2(in_cell)) / 1e6, ...
+        100 * sum(cell_m2(in_cell)) / survey_area_m2, hull_m2 / 1e6, 100 * hull_m2 / survey_area_m2);
+else
+    fprintf(['Coverage: %d grid cells sampled (%.0f km2, %.0f%% of survey_area_m2); ' ...
+        'transect hull %.0f km2 (%.0f%%)\n'], numel(cl), sum(cell_m2) / 1e6, ...
+        100 * sum(cell_m2) / survey_area_m2, hull_m2 / 1e6, 100 * hull_m2 / survey_area_m2);
+end
+
+%% Figure 8 - stratum, sampled cells and transect hull
+figure(8); clf; hold on
+for k = 1:numel(cl)
+    rectangle('Position', [cl(k) - GB.dlon / 2, ct(k) - GB.dlat / 2, GB.dlon, GB.dlat], ...
+        'FaceColor', [0.85 0.9 1], 'EdgeColor', [0.6 0.7 0.9]);
+end
+plot(lon_prof, lat_prof, 'k.', 'MarkerSize', 3);
+if ~isempty(hk), plot(hx(hk), hy(hk), 'b-', 'LineWidth', 1); end
+if ~isempty(stratum)
+    plot(stratum([1:end 1], 1), stratum([1:end 1], 2), 'r-', 'LineWidth', 1.5);
+end
+set(gca, 'DataAspectRatio', [1, cosd(mean(lat_prof, 'omitnan')), 1]); grid on
+xlabel('Longitude'); ylabel('Latitude');
+title('Stratum (red), sampled grid cells (blue squares), transect hull (blue line)')
 
 %% Figure 1 - log10 ABC, all profiles
 figure(1); clf
