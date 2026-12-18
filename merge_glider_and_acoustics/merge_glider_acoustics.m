@@ -33,6 +33,8 @@ function [gridded, details, dsv] = merge_glider_acoustics(cfg)
 %                       esdglider global attributes)
 %   serial_number       echosounder serial ([] = from the instrument_<key>
 %                       variable esdglider writes, in the grid or sci file)
+%   sv_floor            cells with Sv_mean below this (dB) count as zero
+%                       backscatter (-80, Reiss et al. 2021; [] = off)
 %   dsv_hist            histogram of the dB difference Sv(high) - Sv(low)
 %                       per 5 m bin of each Echoview interval (true; needs
 %                       two or more frequencies); see dsv_histogram
@@ -75,10 +77,11 @@ for i = 1:nf
     t0 = tic;
     data = f_merge_acoustic_abc(f.dir);
     B = bin_echoview_cells(data(:,1), data(:,4), data(:,5), data(:,6), data(:,2), data(:,3), ...
-        cfg.zbins, cfg.min_cells);
+        cfg.zbins, cfg.min_cells, cfg.sv_floor);
     P = cells_to_profiles(B, glider_time, glider_profile, cfg.max_gap_s);
     fprintf('[%g kHz] %d intervals, %d profiles; %d intervals had no dive sample within %g s\n', ...
         f.khz, numel(B.t), numel(P.avg_profile_num), P.n_unmatched, cfg.max_gap_s);
+    fprintf('[%g kHz] %d cells below the %g dB Sv floor set to zero\n', f.khz, B.n_below_floor, B.sv_floor);
 
     if ~isempty(cfg.survey_window)
         s = P.avg_time >= cfg.survey_window(1) & P.avg_time <= cfg.survey_window(2);
@@ -162,7 +165,7 @@ end
 def = struct('out_dir', pwd, 'zbins', 0:5:1100, 'max_gap_s', 60, 'min_cells', 2, ...
     'survey_window', [], 'bottom_check_depth', 400, 'write_nc', true, 'write_sv', true, ...
     'save_mat', true, 'plot', false, 'instrument', [], 'serial_number', [], 'ecs', '', 'ev_file', '', ...
-    'dsv_hist', true, 'dsv_pair', [], 'dsv_min_sv', -80, 'dsv_zmax', 250, 'db_window', []);
+    'sv_floor', -80, 'dsv_hist', true, 'dsv_pair', [], 'dsv_min_sv', -80, 'dsv_zmax', 250, 'db_window', []);
 known = [req fieldnames(def)'];
 extra = setdiff(fieldnames(cfg), known);
 if ~isempty(extra)

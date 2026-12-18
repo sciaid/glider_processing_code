@@ -31,6 +31,7 @@ cfg.out_dir = 'C:\data\amlr08-20260415\acoustics';
 % line it prints here:
 % cfg.survey_window = [datenum(2026,4,20,0,0,0) datenum(2026,5,30,0,0,0)];
 cfg.plot = true;   % echogram + map to check positions
+% cfg.sv_floor = -80;   % default: cells with Sv_mean < -80 dB -> ABC 0 (Reiss et al. 2021)
 
 % dB-difference histogram, Sv(high) - Sv(low), per 5 m bin of each Echoview
 % interval, 0-250 m, both Sv > -80 dB (on by default with two frequencies).
