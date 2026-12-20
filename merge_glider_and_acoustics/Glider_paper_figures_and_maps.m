@@ -46,7 +46,7 @@ zoom_profiles  = [];      % e.g. 150:300 for a close-up echogram in Figure 6; []
 % Bransfield: the NW-SE lines across the strait are transects; the
 % connecting legs along the strait are left out. line_bearing [] = estimated
 % from the track (printed); set it (e.g. -40) if the estimate is off.
-tr_opts = struct('line_bearing', [], 'tolerance', 35, 'min_length_km', 10);
+tr_opts = struct('line_bearing', [], 'tolerance', 35, 'turn_km', 5, 'min_span_km', 20);
 % After checking the transect map, fix lines by hand if needed:
 % tr_opts.windows = [datenum(...) datenum(...); ...];   % one row per transect
 flab = sprintf('%g kHz', freq_khz);
@@ -144,9 +144,9 @@ biomass_JH_t = JH.mean * survey_area_m2 / 1e6;
 fprintf(['Jolly & Hampton: %d transects, mean %.2f g m-2, SE %.2f, CV %.1f%%; ' ...
     'biomass %.0f t (95%% CI +- %.0f t)\n'], JH.n_transects, JH.mean, JH.se, 100 * JH.cv, ...
     biomass_JH_t, 1.96 * JH.se * survey_area_m2 / 1e6);
-disp(table((1:T.n)', cellstr(datestr(T.t_start, 'yyyy-mm-dd HH:MM')), ...
-    cellstr(datestr(T.t_end, 'yyyy-mm-dd HH:MM')), T.length_km, T.n_dives, ...
-    'VariableNames', {'transect', 'start_utc', 'end_utc', 'length_km', 'dives'}));
+disp(table((1:T.n)', T.line, cellstr(datestr(T.t_start, 'yyyy-mm-dd HH:MM')), ...
+    cellstr(datestr(T.t_end, 'yyyy-mm-dd HH:MM')), T.length_km, T.track_km, T.n_dives, ...
+    'VariableNames', {'transect', 'line', 'start_utc', 'end_utc', 'length_km', 'track_km', 'dives'}));
 
 %% Gridded bootstrap (WG-ASAM-2025-15): dives averaged in 0.2 x 0.1 deg
 % cells, cell means bootstrapped, so oversampled areas do not dominate
