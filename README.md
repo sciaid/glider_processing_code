@@ -10,3 +10,8 @@ This repository is a scientific product and is not official communication of the
 
 ## SDWBA conversion factors
 `conversion_factors/` has everything needed to turn a krill length-frequency distribution into conversion factors for the biomass step: `calculate_cf_glider.m` and the SDWBA TS-by-length table it uses (see its README). The code that built that TS table (CCAMLR SG-ASAM steps 4–10) moved to its own repository, [krill-sdwba-conversion-factors](https://github.com/sciaid/krill-sdwba-conversion-factors), in December 2026. It was removed from this repository's history to keep clones small (from about 770 MB to about 2 MB). The original folder is still in [SWFSC/glider_processing_code](https://github.com/SWFSC/glider_processing_code/tree/458e059/SDWBA_conversion_factors).
+
+## Nortek telemetry
+`f_COMBINE_NORTEK_COMPACT_TELEMETRY_DATA.m` joins the Nortek echosounder telemetry (.ad2 converted to .mat in MIDAS) into one struct and applies the calibration offset in dB (Sv = BS + offset; one value or [70 kHz, 120 kHz], default −74 dB). The 70 and 120 kHz channels are found from the frequencies stored in the files. `ad2_figure.m` plots the 70 and 120 kHz echograms against time and depth from that struct. `Matfolder_to_struct.m` loads Config and Data from every .mat file in a folder into one struct array for browsing.
+
+Older SOCIB-era tools (`Echoview_pitch_roll_script.m`, `dive_regions_export.m` with its R script, `seaabsspeed.m`, `calculate_area_of_grid.m`) are not maintained; esdglider and `seaabsspeed_nc.m` replace them. `archive/` holds code no longer used (see its README).
