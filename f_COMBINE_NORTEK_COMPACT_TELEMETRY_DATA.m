@@ -1,231 +1,168 @@
-
 function DATA = f_COMBINE_NORTEK_COMPACT_TELEMETRY_DATA(path1, Calib_Sv)
+% F_COMBINE_NORTEK_COMPACT_TELEMETRY_DATA  Join Nortek echosounder
+% telemetry (.mat files converted from .ad2 in MIDAS) into one struct and
+% apply the calibration offset.
+%
+%   DATA = f_COMBINE_NORTEK_COMPACT_TELEMETRY_DATA(path1, Calib_Sv)
+%
+% Inputs
+%   path1     folder with the converted .mat files (each holding Config and
+%             Data). Empty or omitted: pick it in a dialog.
+%   Calib_Sv  calibration offset in dB, added to the telemetry backscatter:
+%             Sv = BS + Calib_Sv. One value for both frequencies, or
+%             [offset_70 offset_120]. Default -74 dB.
+%
+% Output DATA (field names kept from the 2025 version so ad2_figure.m and
+% older scripts still work)
+%   DATA.MT_timestamp   MATLAB datenum of each telemetry ping (rows, sorted)
+%   DATA.Time_stmp      Nortek time stamp (epoch seconds) of each ping
+%   DATA.depth          bin depths (m), dZ:dZ:Max_depth; one per column
+%   DATA.dZ, DATA.Max_depth, DATA.Blanking   from Config (m)
+%   DATA.freq_khz       frequency of each of the 7 telemetry echograms
+%   DATA.caldata.BS_70, BS_120       telemetry backscatter, uncalibrated (dB)
+%   DATA.caldata.Sv_70, Sv_120       calibrated Sv = BS + offset (dB)
+%   DATA.caldata.sv_70, sv_120       calibrated sv in linear units (m^-1)
+%   DATA.caldata.Calib_Sv            [offset_70 offset_120] (dB)
+%   DATA.cal_VBS_echo_70, cal_VBS_echo_120   same as Sv_70, Sv_120
+%   DATA.VBS.VBS_echo_<kHz>          uncalibrated echogram of each channel
+%   DATA.Config_out                  Config of the first file
+%
+% The telemetry carries no depth or glider profile number: pings are in
+% time order only, and the files are not labeled by TWR segment.
+%
+% 2025 C Reiss (initial). 12/2026: calibration applied as a dB offset (it
+% was subtracted in linear units, which is a noise-floor removal and turned
+% cells below the offset into positive dB); frequencies read from the
+% files instead of assumed channel order; path1 used; no cd; only .mat
+% files read; arrays joined once instead of grown in the loop; Blanking
+% no longer copied from the max-depth field; unused code removed.
 
-% Files here are converted within MIDAS. The ad2 files, are first converted to NTK 
-% The output is a daily structure contaianing dat from all frequencies and both broad band IQ
-% data as well as the individual narrowband (cw) amplitudes.
+if nargin < 2 || isempty(Calib_Sv), Calib_Sv = -74; end
+if isscalar(Calib_Sv), Calib_Sv = [Calib_Sv Calib_Sv]; end   % [70 120]
 
-% Importantly in this version of the conversion no depth data is avaialble,
-% I believe that if converted within Oceancontour, there may be more info
-% in the structure, also the files here are not labels by TWR segment
-% number not to any profile data
-% 2025 C Reiss
-
-% Pick the directory with the nortek data
-if nargin < 2
-    Calib_Sv = -74;
+if nargin < 1 || isempty(path1)
+    path1 = uigetdir('', 'Pick a Nortek folder with the converted .mat files');
+    if isequal(path1, 0), error('f_COMBINE:cancel', 'No folder picked.'); end
 end
 
-[dir1] = uigetdir('Pick a NORTEK directory with matlab files')
-%dir1='G:\ECOSWIM\calanus_06_25\calanus_AD2\test\Processed Data'
-cd (dir1)
-% load(filename1)
+files = dir(fullfile(path1, '*.mat'));
+if isempty(files), error('f_COMBINE:nofiles', 'No .mat files in %s', path1); end
+nfile = numel(files);
 
-
-X=dir;
-X(1:2)=[];
-
-%Make some empty arrays
-Time_stmp=[];MT_timestamp=[];Max_depth=[]; dZ=[]; Blanking=[];
-VBS_echo_73=[]; VBS_echo_82=[]; VBS_echo_90=[]; VBS_echo_99=[]; VBS_echo_107=[];
-VBS_echo_70=[];VBS_echo_120=[];
-
-% Data.EchoTelemetry_TimeStamp
-% Data.EchoTelemetry_MatlabTimeStamp
-% Data.EchoTelemetry_Ascent
-% Data.EchoTelemetry_Descent
-% Data.EchoTelemetry_VBSFrequency1
-% Data.EchoTelemetry_VBSFrequency2
-% Data.EchoTelemetry_VBSFrequency3
-% Data.EchoTelemetry_VBSFrequency4
-% Data.EchoTelemetry_VBSFrequency5
-% Data.EchoTelemetry_VBSFrequency6
-% Data.EchoTelemetry_VBSFrequency7
-% Data.EchoTelemetry_VBSAmpEchogram1
-% Data.EchoTelemetry_VBSAmpEchogram2
-% Data.EchoTelemetry_VBSAmpEchogram3
-% Data.EchoTelemetry_VBSAmpEchogram4
-% Data.EchoTelemetry_VBSAmpEchogram5
-% Data.EchoTelemetry_VBSAmpEchogram6
-% Data.EchoTelemetry_VBSAmpEchogram7
-% Data.Units
-% Data.Comments
-
-
-for i=1: length(X)  ;                   % loop through infiles and process them
-    X(i).name
-    aa=(X(i).name)
-    %exten = aa(end-9:end-4)
-
-    load(aa);
-  
-    if i==1
-Max_depth=[Config.tmecho_dmax];
-dZ=[Config.tmecho_di];
-Blanking=[Config.tmecho_dmax];
-Config_out=Config;        
-Time_stmp=[Time_stmp; Data.EchoTelemetry_TimeStamp];
-MT_timestamp =[MT_timestamp; Data.EchoTelemetry_MatlabTimeStamp];
-
-VBS_echo_73 = [VBS_echo_73; Data.EchoTelemetry_VBSAmpEchogram1];
-VBS_echo_82 = [VBS_echo_82; Data.EchoTelemetry_VBSAmpEchogram2];
-VBS_echo_90 = [VBS_echo_90; Data.EchoTelemetry_VBSAmpEchogram3];
-VBS_echo_99 = [VBS_echo_99; Data.EchoTelemetry_VBSAmpEchogram4];
-VBS_echo_107 =[VBS_echo_107; Data.EchoTelemetry_VBSAmpEchogram5];
-VBS_echo_70 = [VBS_echo_70; Data.EchoTelemetry_VBSAmpEchogram6];
-VBS_echo_120 = [VBS_echo_120; Data.EchoTelemetry_VBSAmpEchogram7];
-
-    else
-Time_stmp=[Time_stmp; Data.EchoTelemetry_TimeStamp];
-MT_timestamp =[MT_timestamp; Data.EchoTelemetry_MatlabTimeStamp];
-VBS_echo_73 = [VBS_echo_73; Data.EchoTelemetry_VBSAmpEchogram1];
-VBS_echo_82 = [VBS_echo_82; Data.EchoTelemetry_VBSAmpEchogram2];
-VBS_echo_90 = [VBS_echo_90; Data.EchoTelemetry_VBSAmpEchogram3];
-VBS_echo_99 = [VBS_echo_99; Data.EchoTelemetry_VBSAmpEchogram4];
-VBS_echo_107 =[VBS_echo_107; Data.EchoTelemetry_VBSAmpEchogram5];
-VBS_echo_70 = [VBS_echo_70; Data.EchoTelemetry_VBSAmpEchogram6];
-VBS_echo_120 = [VBS_echo_120; Data.EchoTelemetry_VBSAmpEchogram7];
+% Read each file into cells, then join once (growing arrays inside the loop
+% copies them on every file).
+tstamp = cell(nfile, 1); mtime = cell(nfile, 1); echo = cell(nfile, 7);
+for k = 1:nfile
+    s = load(fullfile(files(k).folder, files(k).name), 'Config', 'Data');
+    if k == 1
+        Config_out = s.Config;
+        freq_khz = telemetry_freqs(s.Data);
     end
-  
+    tstamp{k} = s.Data.EchoTelemetry_TimeStamp(:);
+    mtime{k}  = s.Data.EchoTelemetry_MatlabTimeStamp(:);
+    for c = 1:7
+        echo{k, c} = s.Data.(sprintf('EchoTelemetry_VBSAmpEchogram%d', c));
+    end
+end
+Time_stmp    = vertcat(tstamp{:});
+MT_timestamp = vertcat(mtime{:});
+[MT_timestamp, order] = sort(MT_timestamp);     % pings in time order
+Time_stmp = Time_stmp(order);
+VBS = cell(1, 7);
+for c = 1:7
+    x = vertcat(echo{:, c});
+    VBS{c} = x(order, :);                        % pings x depth bins
 end
 
-% get teh overall size of the final array
-sz_arr=size(VBS_echo_120);
-% Now Generate the some additional arrays for plotting etc.
-depth =[dZ:dZ:Max_depth];
-times=repmat(MT_timestamp,1,sz_arr(2));
+% Channels for 70 and 120 kHz: by the frequency in the file when present,
+% else the 2025 channel order (6 = 70 kHz, 7 = 120 kHz).
+i70 = nearest_channel(freq_khz, 70, 6);
+i120 = nearest_channel(freq_khz, 120, 7);
 
+% Depth bins from Config (m)
+Max_depth = Config_out.tmecho_dmax;
+dZ = Config_out.tmecho_di;
+Blanking = config_field(Config_out, 'blank');   % NaN if no blanking field
+depth = dZ:dZ:Max_depth;
+if numel(depth) ~= size(VBS{i120}, 2)
+    warning('f_COMBINE:depth', ['%d depth bins from Config (dZ %g, dmax %g) ' ...
+        'but %d columns in the echograms; depth set to (1:ncol)*dZ.'], ...
+        numel(depth), dZ, Max_depth, size(VBS{i120}, 2));
+    depth = (1:size(VBS{i120}, 2)) * dZ;
+end
 
-BS_120=VBS_echo_120; %RDI is multiplied by 0.45 to convert count to db, p142 manual; using raw Nortek amplitude
-BS_70=VBS_echo_70;
-[rr,cc]=size(BS_120);
+% Calibration: Sv = BS + offset (dB), per frequency
+BS_70 = VBS{i70};
+BS_120 = VBS{i120};
+Sv_70 = BS_70 + Calib_Sv(1);
+Sv_120 = BS_120 + Calib_Sv(2);
 
-% Also need to apply the Sv Correction (maybe read the SN from the Matlab
-% file) and the use a look up to find out which is the latest offset?
+DATA.MT_timestamp = MT_timestamp;
+DATA.Time_stmp = Time_stmp;
+DATA.times = repmat(MT_timestamp, 1, numel(depth));   % for pcolor(times, depth)
+DATA.depth = depth;
+DATA.dZ = dZ;
+DATA.Max_depth = Max_depth;
+DATA.Blanking = Blanking;
+DATA.freq_khz = freq_khz;
 
-%Calib_Sv = -74; %at 120kHz unless done at 70kHz as well
-cal_ABC = 10.^(Calib_Sv/10); 
+DATA.caldata.BS_70 = BS_70;
+DATA.caldata.BS_120 = BS_120;
+DATA.caldata.Sv_70 = Sv_70;
+DATA.caldata.Sv_120 = Sv_120;
+DATA.caldata.sv_70 = 10.^(Sv_70 / 10);
+DATA.caldata.sv_120 = 10.^(Sv_120 / 10);
+DATA.caldata.Calib_Sv = Calib_Sv;
+DATA.cal_VBS_echo_70 = Sv_70;      % 2025 names
+DATA.cal_VBS_echo_120 = Sv_120;
 
-%120kHz
-ABC_120=10.^(BS_120/10);
-cal_abc_120 = ((10.^(BS_120/10) - (10.^(Calib_Sv/10))));
-cal_VBS_echo_120= real(10*log10(cal_abc_120));
+for c = 1:7
+    if isfinite(freq_khz(c))
+        name = sprintf('VBS_echo_%g', round(freq_khz(c)));
+    else
+        name = sprintf('VBS_echo_ch%d', c);
+    end
+    DATA.VBS.(name) = VBS{c};
+end
+DATA.Config_out = Config_out;
 
-%70kHz
-ABC_70=10.^(BS_70/10);
-cal_abc_70 = ((10.^(BS_70/10) - (10.^(Calib_Sv/10))));
-cal_VBS_echo_70= real(10*log10(cal_abc_70));
+fprintf('f_COMBINE: %d files, %d pings, %d bins of %g m; 70 kHz = channel %d, 120 kHz = channel %d; offsets %g / %g dB\n', ...
+    nfile, numel(MT_timestamp), numel(depth), dZ, i70, i120, Calib_Sv(1), Calib_Sv(2));
+end
 
-%Now make the output file
-DATA.caldata.ABC_120=       ABC_120;
-DATA.caldata.BS_120	=	    BS_120;
-DATA.caldata.cal_abc_120=	cal_abc_120;
-DATA.caldata.cal_ABC_120=	cal_ABC;
-DATA.caldata.ABC_70=		ABC_70;
-DATA.caldata.BS_70=		    BS_70;
-DATA.caldata.cal_abc_70=	cal_abc_70;
-DATA.caldata.cal_ABC_70=	cal_ABC;
-DATA.caldata.Calib_Sv=		Calib_Sv;
+function f = telemetry_freqs(Data)
+% Frequency (kHz) of each telemetry echogram, from
+% Data.EchoTelemetry_VBSFrequency1..7; NaN where missing.
+f = nan(1, 7);
+for c = 1:7
+    fn = sprintf('EchoTelemetry_VBSFrequency%d', c);
+    if isfield(Data, fn)
+        v = double(Data.(fn)(:));
+        v = v(isfinite(v) & v > 0);
+        if ~isempty(v)
+            v = median(v);
+            if v > 1000, v = v / 1000; end   % Hz -> kHz
+            f(c) = v;
+        end
+    end
+end
+end
 
-DATA.cal_VBS_echo_120=	cal_VBS_echo_120;
-DATA.cal_VBS_echo_70=	cal_VBS_echo_70;
-DATA.MT_timestamp=MT_timestamp;
-DATA.Time_stmp=Time_stmp;
-DATA.times=times;
-DATA.depth=		    depth;
-DATA.dZ=		    dZ;
+function i = nearest_channel(freq_khz, target, fallback)
+% Channel whose frequency is within 5 kHz of target, else fallback.
+[d, i] = min(abs(freq_khz - target));
+if isnan(d) || d > 5
+    if any(isfinite(freq_khz))
+        warning('f_COMBINE:freq', 'No telemetry channel near %g kHz (%s); using channel %d.', ...
+            target, mat2str(freq_khz), fallback);
+    end
+    i = fallback;
+end
+end
 
-DATA.Max_depth=		Max_depth;
-DATA.VBS.VBS_echo_107=		VBS_echo_107;
-DATA.VBS.VBS_echo_120=		VBS_echo_120;
-DATA.VBS.VBS_echo_70=		VBS_echo_70;
-DATA.VBS.VBS_echo_73=		VBS_echo_73;
-DATA.VBS.VBS_echo_82=		VBS_echo_82;
-DATA.VBS.VBS_echo_90=		VBS_echo_90;
-DATA.VBS.VBS_echo_99=		VBS_echo_99;
-		
-DATA.Config_out=		Config_out;
-
-
-
-
-
-% % Make 40log10(range)+amp
-% norm_amp=(cal_Sv + 40*log10(Range))';
-% 
-% 
-% low_cal_abc=f_lowpass(double(cal_abc),60); %(positive because smaller dB are more negative)
-% % Now convert back to clabrated lowpass filtered Sv
-% low_cal_Sv=real(10*log10(low_cal_abc));
-% 
-% 
-% 
-% 
-% figure(2)
-% subplot(3,2,1)
-% pcolor(BS'); shading flat; colorbar; caxis([-90 -20])
-% 
-% subplot(3,2,2)
-% pcolor(cal_Sv'); shading flat; colorbar; caxis([-90 -20])
-% 
-% subplot(3,2,3)
-% pcolor(low_cal_Sv'); shading flat; colorbar; caxis([-70 -40])
-% 
-
-
-% % BACKSCATTER    
-% %Ainslie M. A., McColm J. G., "A simplified formula for
-% % viscous and chemical absorption in sea water", Journal of the Acoustical
-% % Society of America, 103(3), 1671-1672, 1998.
-% T=1;
-% S=34;
-% D=floor(nanmean(Pressure)); %depth,metres
-% f=120; % frequency 
-% f2=42*exp(T/17);
-% alpha2=f;
-% 
-% % rr=[-1*D:10:40]; % currently 10m; trying to make the range from transducer... not in the avg dataset
-% % Range=-1*rr; %% will have to make this range again rr=[-1*D:10:52)%%%
-% 
-% for i=1:length(f)
-%     alpha2(i)=0.52*(1+T/43)*(S/35)*f2*f(i)^2/(f2^2+f(i)^2)*exp(-D/6000)+0.00049*f(i)^2*exp(-T/27-D/17000); %db/km
-% end
-% 
-% alpha2=alpha2/1000; % db/m 
-% 
-% 
-% %trythis = 10*log10((10.^(BS/10) -(10.^(Calib_Sv/10))));
-% % 2 way beam spreading and absorption
-% LR=real(2*(20*log10((Range(1,:))') + alpha2*Range')); %*ones(1,38));
-% 
-% 
-% lr=(repmat(LR(:,1),1,rr)');
-% 
-% subplot(3,2,4)
-% pcolor((-1*lr)'); shading flat; colorbar; caxis([-90 -20])
-% corr_cal_abc = cal_abc - 10.^((-1*lr)'/10);
-% corr_cal_Sv = 10*log10(corr_cal_abc);
-% 
-% subplot(3,2,5)
-% pcolor(corr_cal_Sv); shading flat; colorbar; caxis([-90 -20])
-% 
-% % 
-% 
-% %backscatter=(10.^(lr/10))-tryfirst;  % back scatter range attenuation correction = dB+20LogR
-% 
-% % Convert to arithmetic units? Then low pass, then convert back to dB.
-% % Convert Sv to small (sv) in arthimetic values
-% 
-% 
-% 
-% 
-% 
-% %now lowpass filter (need to see how this functions (in a profile)
-% 
-% 
-% 
-% figure (2)
-% subplot(3,1,1)
-% pcolor((CAL_BS)'); shading interp; colormap('jet'); colorbar
-% 
-% 
+function v = config_field(Config, key)
+% First tmecho_* field of Config whose name contains key; NaN if none.
+fn = fieldnames(Config);
+hit = fn(~cellfun(@isempty, regexpi(fn, ['^tmecho.*' key], 'once')));
+if isempty(hit), v = NaN; else, v = Config.(hit{1}); end
+end
