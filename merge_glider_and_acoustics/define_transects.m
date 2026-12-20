@@ -48,9 +48,17 @@ function T = define_transects(time, lat, lon, opts)
 %   windows       n x 2 datenum [start end] per transect: use these
 %                 instead of the automatic split (e.g. after checking the
 %                 map, to fix a line)
+%   exclude       transect numbers (as on the map) to leave out of the
+%                 analysis, e.g. [3 7]. They keep their numbers and are
+%                 drawn as black dashed lines marked x. The numbers belong
+%                 to one set of settings: if you change any other option,
+%                 check the map again before reusing them
 %   plot          true: map of the transects, numbered
 %
-% T.id         transect number per dive (0 = not on a transect)
+% T.id         transect number per dive (0 = not on a transect, or
+%              excluded); pass to jolly_hampton
+% T.id_all     the same before opts.exclude
+% T.used       true for each transect used (false = excluded)
 % T.n          number of transects
 % T.length_km  length of each transect along the line direction (its span
 %              across the strait); use as the Jolly-Hampton weight, so a
@@ -68,7 +76,7 @@ function T = define_transects(time, lat, lon, opts)
 % the same line on later days.
 
 def = struct('method', 'turns', 'line_bearing', [], 'tolerance', 35, 'smooth', 3, ...
-    'turn_km', 5, 'min_span_km', 20, 'line_gap_km', 8, 'min_length_km', 10, 'windows', [], 'plot', true);
+    'turn_km', 5, 'min_span_km', 20, 'line_gap_km', 8, 'exclude', [], 'min_length_km', 10, 'windows', [], 'plot', true);
 if nargin < 4, opts = struct(); end
 fn = fieldnames(opts);
 for k = 1:numel(fn), def.(fn{k}) = opts.(fn{k}); end
@@ -163,14 +171,22 @@ end
 u = unique(id(id > 0));
 [~, id(id > 0)] = ismember(id(id > 0), u);
 
-T.id = id;
+T.id_all = id;
 T.n = numel(u);
+T.used = true(T.n, 1);
+bad = opts.exclude(:);
+if any(bad < 1 | bad > T.n | bad ~= round(bad))
+    error('define_transects: exclude must be transect numbers 1..%d', T.n);
+end
+T.used(bad) = false;
+id(ismember(id, bad)) = 0;
+T.id = id;
 T.line_bearing = b;
 T.s = s;
 T.length_km = zeros(T.n, 1); T.track_km = zeros(T.n, 1);
 T.t_start = zeros(T.n, 1); T.t_end = zeros(T.n, 1); T.n_dives = zeros(T.n, 1);
 for j = 1:T.n
-    m = find(id == j);
+    m = find(T.id_all == j);
     T.length_km(j) = abs(s(m(end)) - s(m(1)));
     T.track_km(j) = dist(m(end)) - dist(m(1));
     T.t_start(j) = time(m(1)); T.t_end(j) = time(m(end)); T.n_dives(j) = numel(m);
@@ -179,7 +195,7 @@ T.windows = [T.t_start T.t_end];
 % group repeat passes into lines by their along-strait position
 u = x * cosd(b) - y * sind(b);
 T.u_mid = zeros(T.n, 1);
-for j = 1:T.n, T.u_mid(j) = median(u(id == j)); end
+for j = 1:T.n, T.u_mid(j) = median(u(T.id_all == j)); end
 T.line = zeros(T.n, 1);
 if T.n > 0
     [us, o] = sort(T.u_mid);
@@ -192,6 +208,10 @@ end
 fprintf(['[define_transects] %d transects, %.0f km across the strait in total ' ...
     '(%.0f km along track); %d of %d dives on transects\n'], ...
     T.n, sum(T.length_km), sum(T.track_km), nnz(id), n);
+if any(~T.used)
+    fprintf('[define_transects] excluded: %s; %d transects used, %.0f km\n', ...
+        mat2str(find(~T.used)'), nnz(T.used), sum(T.length_km(T.used)));
+end
 if T.n > 0 && max(T.line) < T.n
     fprintf('[define_transects] %d distinct lines; repeat passes: T.line\n', max(T.line));
 end
@@ -201,14 +221,20 @@ if opts.plot
     plot(lon, lat, '.-', 'Color', [0.7 0.7 0.7], 'MarkerSize', 4);
     c = lines(max(T.n, 1));
     for j = 1:T.n
-        m = id == j;
-        plot(lon(m), lat(m), '.-', 'Color', c(mod(j - 1, size(c, 1)) + 1, :), 'MarkerSize', 8);
+        m = T.id_all == j;
         im = find(m); im = im(ceil(end / 2));
-        text(lon(im), lat(im), sprintf(' %d', j), 'FontWeight', 'bold');
+        if T.used(j)
+            plot(lon(m), lat(m), '.-', 'Color', c(mod(j - 1, size(c, 1)) + 1, :), 'MarkerSize', 8);
+            text(lon(im), lat(im), sprintf(' %d', j), 'FontWeight', 'bold');
+        else
+            plot(lon(m), lat(m), 'k--', 'LineWidth', 1);
+            text(lon(im), lat(im), sprintf(' x%d', j), 'Color', 'k');
+        end
     end
     set(gca, 'DataAspectRatio', [1, cosd(lat0), 1]); grid on
     xlabel('Longitude'); ylabel('Latitude');
-    title(sprintf('%d transects (gray: connecting legs, turns and transits, not used)', T.n));
+    title(sprintf('%d transects, %d used (gray: connecting legs, turns, transits; x: excluded)', ...
+        T.n, nnz(T.used)));
 end
 end
 
