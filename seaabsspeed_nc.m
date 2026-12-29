@@ -1,8 +1,8 @@
-function [Freq, seaAbs, seaC, psiDep, env] = seaabsspeed_nc(netcd, date_ST, date_ED, zmax, c_tank, psi_tank)
+function [Freq, seaAbs, seaC, psiDep, env] = seaabsspeed_nc(netcd, date_ST, date_ED, zmax, c_tank, psi_tank, out, instr)
 % SEAABSSPEED_NC  Deployment sound speed, absorption and adjusted beam angle
 % for building a deployment .ecs from a tank-calibration .ecs.
 %
-% [Freq, seaAbs, seaC, psiDep, env] = seaabsspeed_nc(netcd, date_ST, date_ED, zmax, c_tank, psi_tank)
+% [Freq, seaAbs, seaC, psiDep, env] = seaabsspeed_nc(netcd, date_ST, date_ED, zmax, c_tank, psi_tank, out, instr)
 %
 % Inputs (all optional; prompts are used for any that are missing):
 %   netcd    - glider science time series NetCDF from pyglider/esdglider,
@@ -16,6 +16,20 @@ function [Freq, seaAbs, seaC, psiDep, env] = seaabsspeed_nc(netcd, date_ST, date
 %              sound speed for a beam angle fitted in the tank. Optional.
 %   psi_tank - equivalent two-way beam angle(s) (dB re 1 sr) from the tank
 %              .ecs; scalar, or one value per element of Freq. Optional.
+%   out      - where to save the results as a .csv:
+%              a folder (the deployment's 02_calibration): the file is named
+%                <deployment>_<instr>_env_v<NN>.csv, with the next free
+%                version number, so earlier versions are never overwritten;
+%              or a full .csv file name, which must not exist yet.
+%              Not given: a save dialog opens if the NetCDF was also picked
+%              in a dialog; otherwise nothing is saved. '' = never save.
+%   instr    - instrument code and serial for the file name, e.g.
+%              'AZFP55139' or 'SIG103456'. [] = read from the
+%              instrument_azfp / instrument_echosounder entry in the NetCDF.
+%
+% Example (saves the next version in the deployment's 02_calibration folder):
+%   seaabsspeed_nc('amlr08-20260415-delayed-sci.nc', 20260420, 20260530, ...
+%       250, [], [], 'glider_acoustics\amlr08-20260415\02_calibration', 'AZFP55139');
 %
 % Outputs:
 %   Freq   - frequencies (kHz)
@@ -27,7 +41,7 @@ function [Freq, seaAbs, seaC, psiDep, env] = seaabsspeed_nc(netcd, date_ST, date
 %            (Demer et al. 2015, Eq. 2.10, after Bodholt 2002). NaN if
 %            c_tank or psi_tank is not given.
 %   env    - struct with file, dates, depth range, number of samples, mean
-%            and range of T and S, for the deployment _env csv / processing log
+%            and range of T and S, and saved_to, the .csv written ('' = none)
 %
 % Sound speed and absorption formulas are those in ASL's LoadAZFP.m
 % (absorption in the Fisher & Simmons 1977 form; sound speed Coppens-type).
@@ -40,9 +54,10 @@ function [Freq, seaAbs, seaC, psiDep, env] = seaabsspeed_nc(netcd, date_ST, date
 % A Cossio 4/20/2026 updated to generalize reading netcdfs
 % 12/2026 depth limit (zmax), inclusive dates, per-sample c and absorption
 %   with harmonic-mean c, beam-angle adjustment, works when called with
-%   arguments, 67.5 kHz for the AZFP channel.
+%   arguments, 67.5 kHz for the AZFP channel; saves the results to .csv.
 
 % ---- inputs ----
+picked = nargin < 1 || isempty(netcd);     % NetCDF chosen in a dialog
 if nargin < 1 || isempty(netcd)
     [FileName, PathName] = uigetfile('*.nc', 'Pick glider science time series NetCDF (-sci.nc)');
     if isequal(FileName, 0)
@@ -69,6 +84,18 @@ if nargin < 5
 end
 if nargin < 6
     psi_tank = [];
+end
+if nargin < 8
+    instr = '';
+end
+ask_save = nargin < 7 && picked;
+if nargin < 7
+    out = '';
+end
+% settle the file name first, so a problem with it shows before the run
+out = char(out); instr = char(instr);
+if ~isempty(out)
+    out = env_file_name(out, netcd, instr);
 end
 
 % ---- read data ----
@@ -120,7 +147,7 @@ env = struct('file', netcd, 'date_start', date_ST, 'date_end', date_ED, ...
     'T_mean', mean(T), 'T_min', min(T), 'T_max', max(T), ...
     'S_mean', mean(S), 'S_min', min(S), 'S_max', max(S), ...
     'c_harmonic_mean', seaC, 'c_min', min(c_i), 'c_max', max(c_i), ...
-    'c_tank', c_tank, 'psi_tank', psi_tank, 'psi_dep', psiDep);
+    'c_tank', c_tank, 'psi_tank', psi_tank, 'psi_dep', psiDep, 'saved_to', '');
 
 fprintf('%s\n%d to %d, 0-%g m, %d samples\n', netcd, date_ST, date_ED, zmax, numel(T));
 fprintf('T mean %.3f (%.3f to %.3f) degC, S mean %.3f (%.3f to %.3f)\n', ...
@@ -131,5 +158,127 @@ fprintf('  %6.1f  %.5f\n', [Freq; seaAbs]);
 if ~isnan(psiDep(1))
     fprintf('Beam angle: tank %s dB at %.2f m/s -> deployment %s dB\n', ...
         mat2str(psi_tank, 4), c_tank, mat2str(psiDep, 4));
+end
+
+% ---- save ----
+if ask_save
+    [dep, code] = name_parts(netcd, instr);
+    if isempty(code), code = 'INSTRUMENT'; end
+    [f, d] = uiputfile('*.csv', 'Save conditions file (deployment 02_calibration folder)', ...
+        sprintf('%s_%s_env_v01.csv', dep, code));
+    if ~isequal(f, 0), out = fullfile(d, f); end
+end
+if isempty(out)
+    fprintf('Not saved. To save, give the deployment''s 02_calibration folder as the 7th input.\n');
+else
+    write_env(out, env, Freq, seaAbs);
+    env.saved_to = out;
+    fprintf('Saved %s\n', out);
+end
+end
+
+function fn = env_file_name(out, netcd, instr)
+% full .csv name from a folder (next free version) or a file name
+[d, ~, ext] = fileparts(out);
+if strcmpi(ext, '.csv')
+    if exist(out, 'file')
+        error('seaabsspeed_nc:exists', '%s already exists. Use a new version number.', out);
+    end
+    if ~isempty(d) && ~exist(d, 'dir')
+        error('seaabsspeed_nc:noFolder', 'Folder not found: %s', d);
+    end
+    fn = out;
+    return
+end
+if ~exist(out, 'dir')
+    error('seaabsspeed_nc:noFolder', 'Folder not found: %s', out);
+end
+[dep, code] = name_parts(netcd, instr);
+if isempty(code)
+    error('seaabsspeed_nc:noInstrument', ['Instrument and serial number not found in the ' ...
+        'NetCDF (or it lists more than one). Give them as the 8th input, e.g. ''AZFP55139''.']);
+end
+stem = sprintf('%s_%s_env_v', dep, code);
+L = dir(fullfile(out, [stem '*.csv']));
+v = 0;
+for i = 1:numel(L)
+    tok = regexp(L(i).name, '_env_v(\d+)\.csv$', 'tokens', 'once');
+    if ~isempty(tok), v = max(v, str2double(tok{1})); end
+end
+fn = fullfile(out, sprintf('%s%02d.csv', stem, v + 1));
+end
+
+function [dep, code] = name_parts(netcd, instr)
+% deployment from the file name (<deployment>-delayed-sci.nc) and
+% instrument code + serial from instr or the NetCDF
+[~, dep] = fileparts(netcd);
+tok = regexp(dep, '^(.*?\d{8})', 'tokens', 'once');
+if ~isempty(tok), dep = tok{1}; end
+code = instr;
+if ~isempty(code), return; end
+ni = ncinfo(netcd);
+vn = {ni.Variables.Name};
+gn = {};
+if ~isempty(ni.Attributes), gn = {ni.Attributes.Name}; end
+keys = {'azfp', 'AZFP'; 'echosounder', 'SIG'};      % esdglider name, file code
+found = {};
+for k = 1:size(keys, 1)
+    name = ['instrument_' keys{k, 1}];
+    sn = '';
+    iv = find(strcmp(vn, name), 1);
+    if ~isempty(iv)
+        at = ni.Variables(iv).Attributes;
+        if ~isempty(at)
+            ia = find(strcmp({at.Name}, 'serial_number'), 1);
+            if ~isempty(ia), sn = at(ia).Value; end
+        end
+    elseif any(strcmp(gn, name))
+        tok = regexp(char(ncreadatt(netcd, '/', name)), ...
+            'serial_number[''"]?\s*[:=]\s*[''"]?([^''",}\s]+)', 'tokens', 'once');
+        if ~isempty(tok), sn = tok{1}; end
+    end
+    if isnumeric(sn), sn = num2str(sn); end
+    sn = regexprep(char(sn), '[^A-Za-z0-9]', '');   % safe in a file name
+    if ~isempty(sn), found{end + 1} = [keys{k, 2} sn]; end %#ok<AGROW>
+end
+if numel(found) == 1, code = found{1}; end
+end
+
+function write_env(fn, env, Freq, seaAbs)
+% one row per value: quantity, frequency_kHz (blank if none), value, units
+fid = fopen(fn, 'w');
+if fid < 0
+    error('seaabsspeed_nc:noWrite', 'Cannot write %s', fn);
+end
+fprintf(fid, 'quantity,frequency_kHz,value,units\n');
+fprintf(fid, 'source_file,,"%s",\n', env.file);
+fprintf(fid, 'created,,%s,local time\n', datestr(now, 'yyyy-mm-dd HH:MM:SS'));
+fprintf(fid, 'date_start,,%d,YYYYMMDD\n', env.date_start);
+fprintf(fid, 'date_end,,%d,YYYYMMDD\n', env.date_end);
+fprintf(fid, 'depth_min,,0,m\n');
+fprintf(fid, 'depth_max,,%g,m\n', env.zmax_m);
+fprintf(fid, 'n_samples,,%d,\n', env.n_samples);
+rows = {'temperature_mean', env.T_mean, 'degC'; 'temperature_min', env.T_min, 'degC'; ...
+        'temperature_max', env.T_max, 'degC'; 'salinity_mean', env.S_mean, 'PSU'; ...
+        'salinity_min', env.S_min, 'PSU'; 'salinity_max', env.S_max, 'PSU'; ...
+        'sound_speed_harmonic_mean', env.c_harmonic_mean, 'm/s'; ...
+        'sound_speed_min', env.c_min, 'm/s'; 'sound_speed_max', env.c_max, 'm/s'};
+for i = 1:size(rows, 1)
+    fprintf(fid, '%s,,%.4f,%s\n', rows{i, :});
+end
+fprintf(fid, 'absorption,%g,%.6f,dB/m\n', [Freq; seaAbs]);
+if ~isnan(env.psi_dep(1))
+    fprintf(fid, 'sound_speed_tank,,%.4f,m/s\n', env.c_tank);
+    write_psi(fid, 'two_way_beam_angle_tank', env.psi_tank, Freq);
+    write_psi(fid, 'two_way_beam_angle_deployment', env.psi_dep, Freq);
+end
+fclose(fid);
+end
+
+function write_psi(fid, name, psi, Freq)
+if numel(psi) == numel(Freq)
+    fprintf(fid, [name ',%g,%.4f,dB re 1 sr\n'], [Freq(:)'; psi(:)']);
+else
+    fprintf(fid, '%s,,%.4f,dB re 1 sr\n', name, psi);
 end
 end
