@@ -14,6 +14,9 @@ This repository is a scientific product and is not official communication of the
 ## Deployment sound speed and absorption
 `seaabsspeed_nc.m` reads the glider science time series (`<deployment>-delayed-sci.nc`) and gives the deployment sound speed, absorption per frequency and, if asked, the beam angle adjusted for sound speed, for building a deployment .ecs from a tank .ecs. Give the deployment's `02_calibration` folder as the 7th input and it saves everything it used and calculated as `<deployment>_<instrument><serial>_env_v<NN>.csv`, taking the next free version number. Run it with no inputs and it asks for the file, the dates and where to save.
 
+## Transducer depth lines
+`write_sounder_depth_evl.m` reads the esdglider depth line (`<deployment>.depth.evl`, at the glider's pressure sensor) and writes a copy at each transducer's depth on a dive: `<deployment>_AZFP.depth.evl` (+0.58 m) and `<deployment>_SIG.depth.evl` (+1.05 m). Import each as DEPTH in that sounder's EV file, and keep the Z - vertical offset in Echoview at 0 so the offset is not counted twice. The measured distances are at the top of the function.
+
 ## Nortek telemetry
 `f_COMBINE_NORTEK_COMPACT_TELEMETRY_DATA.m` joins the Nortek echosounder telemetry (.ad2 converted to .mat in MIDAS) into one struct and applies the calibration offset in dB (Sv = BS + offset; one value or [70 kHz, 120 kHz], default −74 dB). The 70 and 120 kHz channels are found from the frequencies stored in the files. `ad2_figure.m` plots the 70 and 120 kHz echograms against time and depth from that struct. `Matfolder_to_struct.m` loads Config and Data from every .mat file in a folder into one struct array for browsing.
 
