@@ -92,6 +92,9 @@ ask_save = nargin < 7 && picked;
 if nargin < 7
     out = '';
 end
+% stop here if an input has the wrong form, and say which one
+check_inputs(netcd, date_ST, date_ED, zmax, c_tank, psi_tank, out, instr);
+
 % settle the file name first, so a problem with it shows before the run
 out = char(out); instr = char(instr);
 if ~isempty(out)
@@ -175,6 +178,62 @@ else
     env.saved_to = out;
     fprintf('Saved %s\n', out);
 end
+end
+
+function check_inputs(netcd, date_ST, date_ED, zmax, c_tank, psi_tank, out, instr)
+% error naming the first input that has the wrong form
+is_text = @(x) ischar(x) || isa(x, 'string');
+is_num = @(x) isnumeric(x) && isreal(x) && all(isfinite(x(:)));
+if ~is_text(netcd)
+    bad_input('netcd (1st input)', 'the NetCDF file name in quotes', netcd);
+end
+if ~is_date(date_ST)
+    bad_input('date_ST (2nd input)', 'one date as a number without quotes, YYYYMMDD, e.g. 20260420', date_ST);
+end
+if ~is_date(date_ED)
+    bad_input('date_ED (3rd input)', 'one date as a number without quotes, YYYYMMDD, e.g. 20260530', date_ED);
+end
+if date_ST > date_ED
+    error('seaabsspeed_nc:badInput', 'date_ST (%d) is after date_ED (%d).', date_ST, date_ED);
+end
+if ~(isnumeric(zmax) && isscalar(zmax) && isreal(zmax) && zmax > 0)    % Inf = full depth
+    bad_input('zmax (4th input)', 'one positive depth in m, e.g. 250 (not [0 250])', zmax);
+end
+if ~isempty(c_tank) && ~(is_num(c_tank) && isscalar(c_tank) && c_tank > 0)
+    bad_input('c_tank (5th input)', 'one sound speed in m/s, e.g. 1500, or []', c_tank);
+end
+if ~isempty(psi_tank) && ~(is_num(psi_tank) && any(numel(psi_tank) == [1 10]))
+    bad_input('psi_tank (6th input)', 'one beam angle in dB, or 10 (one per frequency in Freq), or []', psi_tank);
+end
+if ~isempty(out) && ~is_text(out)
+    bad_input('out (7th input)', 'a folder or .csv file name in quotes', out);
+end
+if ~isempty(instr) && ~is_text(instr)
+    bad_input('instr (8th input)', 'the instrument and serial number in quotes, e.g. ''AZFP55139''', instr);
+end
+end
+
+function ok = is_date(d)
+% true for one real calendar date given as a YYYYMMDD number
+ok = isnumeric(d) && isscalar(d) && isreal(d) && d >= 19000101 && d <= 99991231 && d == floor(d);
+if ok
+    d = double(d);
+    v = datevec(datenum(floor(d/1e4), mod(floor(d/100), 100), mod(d, 100)));
+    ok = v(1)*1e4 + v(2)*100 + v(3) == d;    % e.g. 20260431 rolls over to May 1
+end
+end
+
+function bad_input(name, want, got)
+if ischar(got) && size(got, 1) <= 1
+    s = ['''' got ''''];
+elseif isnumeric(got) && isscalar(got)
+    s = num2str(got, 12);
+elseif isnumeric(got) && ~isempty(got) && numel(got) <= 12
+    s = mat2str(got);
+else
+    s = sprintf('a %s %s', strrep(num2str(size(got)), '  ', ' x '), class(got));
+end
+error('seaabsspeed_nc:badInput', '%s must be %s. Got %s.', name, want, s);
 end
 
 function fn = env_file_name(out, netcd, instr)
